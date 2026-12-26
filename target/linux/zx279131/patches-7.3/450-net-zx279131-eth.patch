@@ -10,7 +10,7 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 ---
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279131-eth.c
-@@ -0,0 +1,3350 @@
+@@ -0,0 +1,3371 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * ZTE ZX279131 PP/SW + 4x internal GE PHY Ethernet driver.
@@ -173,6 +173,8 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +	u32 smac_cfg[ZX_ETH_PORTS];
 +
 +	u32 bmu_credit;
++	u32 bmu_no_credit, bmu_tx_fail;
++	u32 rx_bad, rx_invalid, rx_peak;
 +
 +	spinlock_t tx_lock;
 +	spinlock_t pon_tx_lock;
@@ -757,6 +759,8 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +	if (g->bmu_credit) {
 +		g->bmu_credit--;
 +		zx_pp_wr(g, 0x10010, (bp & 0xffff) | ((flag & 0xff) << 16));
++	} else {
++		g->bmu_no_credit++;
 +	}
 +	spin_unlock_irqrestore(&g->bmu_lock, flags);
 +}
@@ -802,8 +806,10 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +		good++;
 +
 +		size_limit = flag ? 0x200 : 0x3000;
-+		if (size_limit <= bp)
++		if (size_limit <= bp) {
++			g->rx_invalid++;
 +			continue;
++		}
 +
 +		idx = bp + (flag ? 0x3000 : 0);
 +		if (qidx > 7) {
@@ -864,6 +870,7 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +	}
 +
 +	g->rxq_tail[qidx] = tail;
++	g->rx_bad += bad;
 +
 +	if (bad)
 +		zx_pp_release_rx_desc(g, qidx, bad, 0);
@@ -958,6 +965,7 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +		u32 status = zx_pp_rd(g, 0x18100 + (u32)q * 4);
 +		u32 lo = status & 0xffff;
 +		u32 hi = status >> 16;
++		g->rx_peak = max(g->rx_peak, max(lo, hi));
 +
 +		if (hi) {
 +			int n = min_t(int, (int)hi, budget - done);
@@ -1022,6 +1030,7 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +
 +	bp = zx_bmu_alloc_bp(g, ZX_ETH_TX_MIN_FREE);
 +	if (bp < 0 || bp > 0x2fff) {
++		g->bmu_tx_fail++;
 +		spin_unlock_irqrestore(&g->tx_lock, flags);
 +		dev->stats.tx_dropped++;
 +		dev_kfree_skb_any(skb);
@@ -1255,6 +1264,9 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +
 +static void zx_hw_init(struct zx_eth *g)
 +{
++	/* Bound CPU queue occupancy on D847 to avoid exhausting the shared BMU. */
++	u32 cpu_queue = of_machine_is_compatible("skyworth,sk-d847") ?
++			0x00000200 : 0x00600020;
 +	u32 v;
 +	int i, j, bit;
 +
@@ -1301,7 +1313,7 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +		zx_pp_wr(g, 0xc028, 0);
 +		zx_pp_wr(g, 0xc024, 0);
 +		zx_pp_wr(g, 0xc020, 0);
-+		zx_pp_wr(g, 0xc01c, i > 7 ? 0x003ff840 : 0x00600020);
++		zx_pp_wr(g, 0xc01c, i > 7 ? 0x003ff840 : cpu_queue);
 +	}
 +	for (i = 0; i < 0x108; i++) {
 +		zx_wait_pp_bit1(g, 0xc018, 5000);
@@ -2814,6 +2826,15 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +	seq_printf(m, "enabled=%d hw_cla_active=%d flows=%u dn=%u added=%llu deleted=%llu failed=%llu\n",
 +		   o->enabled, o->hw_cla_active, o->flows_active, o->dn_flows,
 +		   o->added, o->deleted, o->failed);
++	seq_printf(m, "bmu avail=%u credit=%u no_credit=%u alloc_fail=%u pending=%u prod=%u\n",
++		   zx_pp_rd(o->g, 0x10080) & 0x3fff,
++		   READ_ONCE(o->g->bmu_credit), READ_ONCE(o->g->bmu_no_credit),
++		   READ_ONCE(o->g->bmu_tx_fail),
++		   READ_ONCE(o->g->tx_pending),
++		   READ_ONCE(o->g->tx_prod));
++	seq_printf(m, "rx peak=%u bad=%u invalid=%u\n",
++		   READ_ONCE(o->g->rx_peak), READ_ONCE(o->g->rx_bad),
++		   READ_ONCE(o->g->rx_invalid));
 +	seq_printf(m, "hash_slots=%u/%u (bank0 sub-tables opc 2..5,14..17; special opc 18)\n",
 +		   bitmap_weight(o->hash_bitmap, ZX_PP_CLA_HASH_SLOTS),
 +		   ZX_PP_CLA_HASH_SLOTS);
