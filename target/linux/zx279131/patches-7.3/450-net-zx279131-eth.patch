@@ -10,7 +10,7 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 ---
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279131-eth.c
-@@ -0,0 +1,3342 @@
+@@ -0,0 +1,3350 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * ZTE ZX279131 PP/SW + 4x internal GE PHY Ethernet driver.
@@ -2827,6 +2827,14 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +	list_for_each_entry(f, &o->active_flows, list) {
 +		u32 d[18];
 +		int j;
++		u32 counters[2], age;
++
++		if (!zx_pp_cla_read_words(o->g, 0x40 | 0x1c, f->hash + 1, counters, 2) &&
++		    !zx_pp_cla_read_words(o->g, 0x40 | (0x1d + f->bank), f->hash, &age, 1))
++			seq_printf(m, "  hw_raw: counter0=%08x counter1=%08x age=%08x\n",
++				   counters[0], counters[1], age);
++		else
++			seq_puts(m, "  hw_raw: read failed\n");
 +
 +		seq_printf(m, "flow[%d] cookie=%016lx hash=%u in=%u out=%u sel=%u rule=%u nh=%u egress=%d rx1=%d rx2=%d\n",
 +			   i++, f->cookie, f->hash, f->in_port, f->out_port,
