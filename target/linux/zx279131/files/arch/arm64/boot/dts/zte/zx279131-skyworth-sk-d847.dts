@@ -43,9 +43,12 @@
 	gpios = <&gpio4 8 GPIO_ACTIVE_LOW>;
 };
 
-/* Leave the optical transmitter off until the BOSA wiring is confirmed. */
-&pon {
-	status = "disabled";
+&pcie0 {
+	/delete-property/ dma-coherent;
+};
+
+&pcie1 {
+	/delete-property/ dma-coherent;
 };
 
 &spifc {
