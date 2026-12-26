@@ -3,7 +3,50 @@
 'require form';
 'require uci';
 'require ui';
+'require rpc';
+'require fs';
 'require zx279131-pon.api as api';
+
+var getBoard = rpc.declare({ object: 'system', method: 'board' });
+
+function uplinkCard() {
+	var device = uci.get('network', 'wan', 'device') || uci.get('network', 'wan', 'ifname') || '';
+	var ports = { pon0: 'PON 光口', lan1: 'LAN1', lan2: 'LAN2', lan3: 'LAN3', lan4: 'LAN4' };
+	var select = E('select', { 'class': 'cbi-input-select', 'aria-label': '上行端口' },
+		Object.keys(ports).map(function(port) {
+			return E('option', { value: port }, ports[port]);
+		}));
+	select.value = device.split('.')[0] || 'pon0';
+	var button = E('button', {
+		type: 'button', 'class': 'btn cbi-button-action',
+		click: function() {
+			var port = select.value;
+			if (!port || !window.confirm('将 WAN 切换到 ' + ports[port] +
+				'？请先拔掉原上联网线，并用其他 LAN 口管理。切换会中断网络并丢弃未保存的表单内容。'))
+				return;
+			select.disabled = button.disabled = true;
+			return uci.changes().then(function(changes) {
+				if (['network', 'firewall', 'pon'].some(function(pkg) {
+					return changes[pkg] && changes[pkg].length;
+				}))
+					throw new Error('请先应用或撤销待处理的配置更改');
+				return fs.exec('/usr/libexec/d847-uplink', [port]);
+			}).then(function(result) {
+				if (result.code !== 0)
+					throw new Error(result.stderr || '上行切换失败');
+				window.location.reload();
+			}).catch(function(err) {
+				select.disabled = button.disabled = false;
+				api.notify('error', err.message);
+			});
+		}
+	}, '应用上行端口');
+	return E('section', { 'class': 'zpon-card' }, [
+		E('h3', {}, '上行端口'),
+		E('p', {}, '当前 WAN 设备：' + (device || '未配置') + '。从光口切到网口时使用 DHCP，切回光口时恢复光口协议和 VLAN。'),
+		E('div', { 'style': 'display:flex;gap:12px;align-items:center' }, [select, button])
+	]);
+}
 
 function validSn(section_id, value) {
 	if (!value)
@@ -109,8 +152,11 @@ return view.extend({
 				self.loadError = err && err.message ? err.message : String(err);
 				return {};
 			}),
-			uci.load('pon')
+			uci.load('pon'),
+			uci.load('network'),
+			L.resolveDefault(getBoard(), {})
 		]).then(function(res) {
+			self.showUplink = res[3].board_name === 'skyworth,sk-d847';
 			if (!uci.get('pon', 'main'))
 				uci.add('pon', 'pon', 'main');
 			return res[0] || {};
@@ -386,6 +432,7 @@ return view.extend({
 		return m.render().then(function(mapNode) {
 			return E('div', { 'class': 'zpon-root' }, [
 				self.buildFactoryStrip(self.statusData),
+				self.showUplink ? uplinkCard() : '',
 				E('div', { 'class': 'zpon-card' }, [mapNode])
 			]);
 		});

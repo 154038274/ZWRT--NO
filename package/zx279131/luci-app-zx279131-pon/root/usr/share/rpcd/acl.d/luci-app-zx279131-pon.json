@@ -7,6 +7,7 @@
 			"ubus": {
 				"file": [ "exec", "read", "stat" ],
 				"network.interface": [ "dump" ],
+				"system": [ "board" ],
 				"uci": [ "get", "changes" ]
 			},
 			"file": {
@@ -30,6 +31,11 @@
 			},
 			"file": {
 				"/tmp/.zx279131-pon-bind.req": [ "write", "remove" ],
+				"/usr/libexec/d847-uplink pon0": [ "exec" ],
+				"/usr/libexec/d847-uplink lan1": [ "exec" ],
+				"/usr/libexec/d847-uplink lan2": [ "exec" ],
+				"/usr/libexec/d847-uplink lan3": [ "exec" ],
+				"/usr/libexec/d847-uplink lan4": [ "exec" ],
 				"/usr/sbin/zx279131-pon-mgr apply": [ "exec" ],
 				"/usr/sbin/zx279131-pon-mgr reinit": [ "exec" ],
 				"/usr/sbin/zx279131-pon-mgr restart": [ "exec" ],
