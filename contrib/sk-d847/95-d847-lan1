@@ -1,0 +1,11 @@
+#!/bin/sh
+[ "$(cat /tmp/sysinfo/board_name)" = skyworth,sk-d847 ] || exit 1
+[ "$(uci -q get network.@device[0].name)" = br-lan ] || exit 1
+uci -q batch <<'EOF'
+del_list network.@device[0].ports=lan1
+set network.wan.device=lan1
+set network.wan.proto=dhcp
+set network.wan.d847_pon_device=pon0
+set network.wan.d847_pon_proto=pppoe
+commit network
+EOF

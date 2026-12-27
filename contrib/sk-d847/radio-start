@@ -1,0 +1,15 @@
+#!/bin/sh /etc/rc.common
+
+START=18
+
+start() {
+	local dir=/lib/firmware/mediatek module
+	[ -d /sys/module/mt7915e ] && return 0
+	mkdir -p "$dir"
+	/usr/sbin/zte-wlan-caldata -e "$dir/mt7916_eeprom.bin" || return 1
+	[ "$(wc -c < "$dir/mt7916_eeprom.bin")" = 4096 ] || return 1
+	for module in mt76 mt76-connac-lib mt7915e; do
+		insmod "/lib/modules/$(uname -r)/$module.ko" || return 1
+	done
+	/sbin/wifi config
+}

@@ -1,0 +1,11 @@
+--- a/zx279131-skyworth-sk-d847.dts
++++ b/zx279131-skyworth-sk-d847.dts
+@@ -4,4 +4,8 @@
+ #include "zx279131-zte-f7610-common.dtsi"
+ 
++&eth {
++	interrupts = <0 39 4>, <0 38 4>;
++};
++
+ / {
+ 	model = "Skyworth SK-D847";

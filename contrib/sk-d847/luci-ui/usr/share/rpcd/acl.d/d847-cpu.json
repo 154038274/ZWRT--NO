@@ -1,0 +1,16 @@
+{
+  "luci-mod-status-index": {
+    "read": {
+      "file": {
+        "/proc/stat": [
+          "read"
+        ]
+      },
+      "ubus": {
+        "file": [
+          "read"
+        ]
+      }
+    }
+  }
+}

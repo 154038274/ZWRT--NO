@@ -1,0 +1,14 @@
+--- a/net/netfilter/nf_flow_table_offload.c
++++ b/net/netfilter/nf_flow_table_offload.c
+@@ -1282,7 +1282,10 @@
+ 	if (dev->netdev_ops->ndo_setup_tc)
+ 		err = nf_flow_table_offload_cmd(&bo, flowtable, dev, cmd,
+ 						&extack);
+-	else
++	else
++		err = -EOPNOTSUPP;
++	if (!dev->netdev_ops->ndo_setup_tc ||
++	    (err == -EOPNOTSUPP && dev->ieee80211_ptr))
+ 		err = nf_flow_table_indr_offload_cmd(&bo, flowtable, dev, cmd,
+ 						     &extack);
+ 	if (err < 0)

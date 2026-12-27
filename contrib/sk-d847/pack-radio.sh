@@ -1,0 +1,89 @@
+#!/bin/bash
+set -euo pipefail
+src=/zwrt/target/linux/zx279131
+kernel=linux-7.3.10
+board=zx279131-skyworth-sk-d847
+out=sk-d847-lan1-debug.itb
+export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-
+cp "$src/files/arch/arm64/boot/dts/zte/$board.dts" "$kernel/arch/arm64/boot/dts/zte/"
+if [ "${D847_IDM:-0}" = 1 ]; then
+  patch -F0 "$kernel/arch/arm64/boot/dts/zte/$board.dts" < /out/idm-irq.patch
+fi
+make -C "$kernel" "zte/$board.dtb"
+mkdir -p omci
+cp -a /zwrt/package/zx279131/zx279131-omci1/src/. omci/
+make -C "$kernel" M="$PWD/omci" modules
+mkdir -p radio-root
+rsync -a --delete radio-base/ radio-root/
+cp -a overlay/. "$src/base-files/." /zwrt/package/zx279131/zx279131-pon-tools/files/. /zwrt/package/zx279131/luci-app-zx279131-pon/root/. radio-root/
+bash /out/install-luci.sh "$PWD/radio-root"
+cp -a uplink/root/. radio-root/
+install -m755 /out/95-d847-lan1 radio-root/etc/uci-defaults/
+if [ "${D847_HWNAT:-0}" = 1 ]; then
+  out=sk-d847-lan1-hwnat.itb
+  patch -d radio-root -p1 < /out/d847-fw4-ge.patch
+  if [ "${D847_IDM:-0}" = 1 ]; then
+    out=sk-d847-lan1-idm.itb
+    if [ "${D847_DUALSTACK:-0}" = 1 ]; then
+      out=sk-d847-lan1-dualstack-luci.itb
+      mkdir -p roam
+      cp /out/idm-live/{Makefile,d847_roam.c} roam/
+      make -C "$kernel" M="$PWD/roam" d847_roam.ko
+      install -Dm644 roam/d847_roam.ko radio-root/lib/modules/7.3.10/d847_roam.ko
+      install -Dm644 /out/94-d847-roam radio-root/etc/modules.d/94-d847-roam
+      patch -F0 -d radio-root -p1 < /out/d847-he160.patch
+      cp -a lan6/. radio-root/
+      test -x radio-root/usr/sbin/odhcp6c
+      test -x radio-root/usr/sbin/odhcpd
+      ln -sfn ../init.d/odhcpd radio-root/etc/rc.d/S35odhcpd
+      install -Dm755 /out/97-d847-dualstack radio-root/etc/uci-defaults/97-d847-dualstack
+    fi
+    install -Dm755 /out/98-d847-idm radio-root/etc/hotplug.d/net/98-d847-idm
+  fi
+  install -m755 /out/96-d847-hwnat radio-root/etc/uci-defaults/
+fi
+if ! grep -q '^dnsmasq:' radio-root/etc/group; then
+  ! grep -q '^[^:]*:[^:]*:453:' radio-root/etc/group || exit 1
+  printf '%s\n' 'dnsmasq:x:453:' >> radio-root/etc/group
+fi
+if ! grep -q '^dnsmasq:' radio-root/etc/passwd; then
+  ! grep -q '^[^:]*:[^:]*:453:' radio-root/etc/passwd || exit 1
+  printf '%s\n' 'dnsmasq:x:453:453:dnsmasq:/var/run/dnsmasq:/bin/false' >> radio-root/etc/passwd
+  printf '%s\n' 'dnsmasq:!:0:0:99999:7:::' >> radio-root/etc/shadow
+fi
+ln -sfn ../init.d/firewall radio-root/etc/rc.d/S19firewall
+ln -sfn ../init.d/dnsmasq radio-root/etc/rc.d/S19dnsmasq
+cp zte-wlan-caldata radio-root/usr/sbin/
+mkdir -p radio-root/{lib/firmware/mediatek,lib/modules/7.3.10,etc/modules.d,etc/modules-boot.d,dev/pts}
+cp mt76/firmware/mt7916_{rom_patch,wa,wm}.bin radio-root/lib/firmware/mediatek/
+cp wireless-regdb-*/regulatory.db{,.p7s} radio-root/lib/firmware/
+find "$kernel/drivers/net" omci -name '*.ko' -exec cp {} radio-root/lib/modules/7.3.10/ \;
+aarch64-linux-gnu-strip --strip-debug radio-root/lib/modules/7.3.10/*.ko
+(
+  cd radio-root
+  chmod +x etc/init.d/zx279131-pon etc/board.d/0* etc/uci-defaults/*zx279131* etc/uci-defaults/96-sk-d847-pon
+  ln -sfn /usr/libexec/tc-full sbin/tc
+  ln -sfn ../init.d/zx279131-smp etc/rc.d/S99zx279131-smp
+  ln -sfn ../init.d/wpad etc/rc.d/S19wpad
+  ln -sfn ../init.d/zx279131-pon etc/rc.d/S19zx279131-pon
+  for module in mt76 mt76-connac-lib mt7915e zx279131-pon omci1; do test -s lib/modules/7.3.10/$module.ko; done
+  install -m755 /out/radio-start etc/init.d/d847-radio
+  ln -sfn ../init.d/d847-radio etc/rc.d/S18d847-radio
+  find . -print0 | LC_ALL=C sort -z | cpio --null -o -H newc --owner=0:0 > ../radio.cpio
+)
+"$kernel/usr/gen_init_cpio" "$kernel/usr/default_cpio_list" > devices.cpio
+cat devices.cpio radio.cpio | gzip -n -6 > root.cpio.gz
+gzip -n -6 < "$kernel/arch/arm64/boot/Image" > Image.gz
+cp "$kernel/arch/arm64/boot/dts/zte/$board.dtb" radio.dtb
+/zwrt/scripts/mkits.sh -A arm64 -C gzip -a 0x80200000 -e 0x80200000 \
+  -c config-1 -v 7.3.10 -k Image.gz -D "Skyworth SK-D847 Wi-Fi and PON" -d radio.dtb \
+  -i root.cpio.gz -o radio.its
+sed -e 's/#address-cells = <1>/#address-cells = <2>/' \
+    -e 's/load = <0x80200000>/load = <0x0 0x80200000>/' \
+    -e 's/entry = <0x80200000>/entry = <0x0 0x80200000>/' radio.its > radio64.its
+mkimage -f radio64.its "$out"
+test "$(fdtget -tx "$out" /images/kernel-1 load)" = "0 80200000"
+test "$(fdtget -tx "$out" /images/kernel-1 entry)" = "0 80200000"
+cp "$out" radio.dtb /out/
+cp "$kernel/.config" /out/radio-kernel.config
+sha256sum "$out"

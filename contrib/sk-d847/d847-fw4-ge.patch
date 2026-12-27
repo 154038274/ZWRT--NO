@@ -1,0 +1,14 @@
+--- a/usr/share/ucode/fw4.uc
++++ b/usr/share/ucode/fw4.uc
+@@ -525,6 +525,11 @@
+ 		if (!devices)
+ 			return null;
+ 
++		let idm = fs.access('/sys/module/zx279131_eth/parameters/idm_wifi');
++		devices = filter(devices, (dev) => match(dev, /^lan[1-4]$/) || (idm && match(dev, /^phy[01]-ap0$/)));
++		if (!length(devices))
++			return null;
++
+ 		devices = sort(uniq(devices));
+ 
+ 		if (!nft_try_hw_offload(devices)) {

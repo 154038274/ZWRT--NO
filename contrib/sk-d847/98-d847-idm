@@ -1,0 +1,5 @@
+#!/bin/sh
+[ "$ACTION" = add ] || exit 0
+case "$INTERFACE" in
+	phy0-ap0|phy1-ap0) /usr/sbin/ethtool -K "$INTERFACE" gro off ;;
+esac
