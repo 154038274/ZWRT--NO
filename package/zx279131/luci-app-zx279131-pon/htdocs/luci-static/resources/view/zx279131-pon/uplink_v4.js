@@ -18,6 +18,13 @@ function uplinkCard(pending) {
 			return E('option', { value: port }, ports[port]);
 		}));
 	select.value = ports[pending] ? pending : bridged ? 'bridge' : (device.split('.')[0] || 'pon0');
+	var chooseBridge = E('button', {
+		type: 'button', 'class': 'btn',
+		click: function() {
+			select.value = 'bridge';
+			select.focus();
+		}
+	}, '选择全桥接');
 	var button = E('button', {
 		type: 'button', 'class': 'btn cbi-button-action',
 		click: function() {
@@ -58,7 +65,7 @@ function uplinkCard(pending) {
 			: '当前为路由模式，上行设备为 ' + (device || '未配置') + '。切回光口时恢复光口协议和 VLAN。'),
 		E('p', {}, '全桥接模式由上级路由器分配地址。本机作为二层交换机使用，管理地址为 192.168.77.1。请避免多条上联形成环路。'),
 		E('p', {}, ports[pending] ? '下次重启生效：' + ports[pending] : '保存后不会立即断网。请在系统菜单中手动重启。'),
-		E('div', { 'style': 'display:flex;gap:12px;align-items:center;flex-wrap:wrap' }, ports[pending] ? [select, button, cancel] : [select, button])
+		E('div', { 'style': 'display:flex;gap:12px;align-items:center;flex-wrap:wrap' }, ports[pending] ? [select, chooseBridge, button, cancel] : [select, chooseBridge, button])
 	]);
 }
 
