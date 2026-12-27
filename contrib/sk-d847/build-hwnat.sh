@@ -12,6 +12,13 @@ if [ "${D847_IDM:-0}" = 1 ]; then
   patch -F0 -p1 < /out/idm-driver.patch
   cp /out/idm-*.h ../linux-7.3.10/drivers/net/ethernet/zte/
 fi
+if [ "${D847_TX_FAST:-0}" = 1 ]; then
+  patch -F0 -p1 < /out/d847-tx-fast.patch
+fi
+if [ "${D847_L2_PROBE:-0}" = 1 ]; then
+  test "${D847_IDM:-0}" = 1
+  patch -F0 -p1 < /out/d847-l2-probe.patch
+fi
 if [ "${D847_RX_BATCH:-0}" = 1 ]; then
   patch -F0 -p1 < /out/d847-rx-batch.patch
 fi

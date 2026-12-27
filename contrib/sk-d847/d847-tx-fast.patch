@@ -1,0 +1,53 @@
+--- a/drivers/net/ethernet/zte/zx279131-eth.c
++++ b/drivers/net/ethernet/zte/zx279131-eth.c
+@@ -696,6 +696,11 @@
++static bool d847_bmu_poll;
++module_param(d847_bmu_poll, bool, 0600);
++static bool d847_linear_tx;
++module_param(d847_linear_tx, bool, 0600);
++
+ static int __zx_bmu_alloc_bp(struct zx_eth *g, u32 min_free)
+ {
+ 	u32 avail, v;
+ 	int i;
+ 
+ 	avail = zx_pp_rd(g, 0x10080) & 0x3fff;
+@@ -705,6 +710,10 @@
+ 	zx_pp_wr(g, 0x10014, 1);
++	if (READ_ONCE(d847_bmu_poll))
++		for (i = 0; i < 3; i++)
++			if (!(zx_pp_rd(g, 0x10014) & 1))
++				goto ready;
+ 	for (i = 0; i < 2000; i++) {
+ 		if (!(zx_pp_rd(g, 0x10014) & 1))
+ 			break;
+ 		udelay(1);
+ 	}
+@@ -712,6 +721,7 @@
+ 		return -ETIMEDOUT;
+ 
++ready:
+ 	v = zx_pp_rd(g, 0x1000c);
+ 	zx_pp_wr(g, 0x10014, 0);
+ 	if (!(v & 0x80000000u))
+ 		return -ENOSPC;
+@@ -990,6 +1000,7 @@
+ 	int bp;
+ 	u32 idx, maxlen;
++	void *dst;
+ 	struct zx_tx_desc *d;
+ 	u32 ctrl;
+ 	dma_addr_t phys;
+ 
+@@ -1029,7 +1040,9 @@
+ 	idx = (u32)bp;
+ 	phys = g->pool_phys + ((phys_addr_t)idx << 11);
+-	if (skb_copy_bits(skb, 0, (char *)g->pool_va + ((phys_addr_t)idx << 11) + 0x10,
+-			  len) < 0) {
++	dst = (char *)g->pool_va + ((phys_addr_t)idx << 11) + 0x10;
++	if (READ_ONCE(d847_linear_tx) && !skb_is_nonlinear(skb))
++		memcpy(dst, skb->data, len);
++	else if (skb_copy_bits(skb, 0, dst, len) < 0) {
+ 		zx_bmu_free_bp(g, idx, 0);
+ 		spin_unlock_irqrestore(&g->tx_lock, flags);
+ 		dev->stats.tx_dropped++;

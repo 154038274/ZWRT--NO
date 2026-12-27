@@ -1,0 +1,19 @@
+--- a/drivers/net/ethernet/zte/zx279131-eth.c
++++ b/drivers/net/ethernet/zte/zx279131-eth.c
+@@ -984,3 +984,6 @@
++#define D847_L2_PROBE 1
++static bool d847_l2_submit(struct zx_eth *g, struct sk_buff *skb, unsigned int port);
++
+ static netdev_tx_t zx_start_xmit(struct sk_buff *skb, struct net_device *dev)
+ {
+ 	struct zx_port_priv *priv = netdev_priv(dev);
+@@ -993,6 +996,9 @@
+ 	u32 ctrl;
+ 	dma_addr_t phys;
+ 
++	if (d847_l2_submit(g, skb, priv->port))
++		return NETDEV_TX_OK;
++
+ 	if (len > ZX_ETH_MAX_FRAME) {
+ 		dev->stats.tx_dropped++;
+ 		dev_kfree_skb_any(skb);

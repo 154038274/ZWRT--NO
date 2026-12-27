@@ -15,10 +15,14 @@ case "$port" in
 	status) if [ -f "$pending" ]; then cat "$pending"; fi; exit 0 ;;
 	cancel) rm -f "$pending"; exit 0 ;;
 	--boot)
-		[ -f "$pending" ] || exit 0
+		if [ ! -f "$pending" ]; then
+			[ "$(uci -q get network.lan.d847_mode)" = bridge ] || exit 0
+			port=bridge
+		else
+			port=$(cat "$pending")
+			rm -f "$pending"
+		fi
 		boot=1
-		port=$(cat "$pending")
-		rm -f "$pending"
 		;;
 esac
 case "$port" in bridge|pon0|lan[1-4]) ;; *) fail "无效上行口" ;; esac
@@ -76,13 +80,35 @@ for sec in $(sections network interface); do
 done
 
 mode=$(get network.lan.d847_mode)
+archive_uplinks() {
+	for iface in wan wan6; do
+		[ "$(get network.$iface)" = interface ] || continue
+		[ -z "$(get network.d847_saved_$iface)" ] || fail "存在同名上行备份"
+		cfg rename "network.$iface=d847_saved_$iface"
+		cfg set "network.d847_saved_$iface=d847_route"
+	done
+}
 saved_keys="network.lan.ipaddr network.lan.netmask network.lan.ip6assign network.lan.gateway
 network.wan.auto network.wan.disabled network.wan.device network.wan.ifname
 network.wan6.auto network.wan6.disabled network.wan6.device network.wan6.ifname
 dhcp.lan.ignore dhcp.lan.dhcpv4 dhcp.lan.dhcpv6 dhcp.lan.ra dhcp.lan.ndp"
 if [ "$mode" = bridge ]; then
-	[ "$port" != bridge ] || { rm -f "$pending"; exit 0; }
 	[ "$(get network.d847_saved)" = d847_saved ] || fail "缺少原路由配置"
+	if [ "$port" = bridge ]; then
+		if [ "$boot" = 1 ]; then
+			archive_uplinks
+			[ -z "$(cfg changes network)" ] || cfg commit network
+		else
+			rm -f "$pending"
+		fi
+		exit 0
+	fi
+	for iface in wan wan6; do
+		[ "$(get network.d847_saved_$iface)" = d847_route ] || continue
+		[ -z "$(get network.$iface)" ] || fail "上行接口名称冲突"
+		cfg rename "network.d847_saved_$iface=$iface"
+		cfg set "network.$iface=interface"
+	done
 	for key in $saved_keys; do
 		name=$(echo "$key" | tr . _)
 		value=$(get "network.d847_saved.$name")
@@ -123,13 +149,7 @@ if [ "$port" = bridge ]; then
 			*) cfg add_list "$bridge.ports=$member" ;;
 		esac
 	done
-	for iface in wan wan6; do
-		[ -n "$(get network.$iface)" ] || continue
-		cfg set "network.$iface.auto=0"
-		cfg set "network.$iface.disabled=1"
-		cfg delete "network.$iface.device" || true
-		cfg delete "network.$iface.ifname" || true
-	done
+	archive_uplinks
 	cfg set network.lan.d847_mode=bridge
 	cfg delete network.lan.ipaddr || true
 	cfg set network.lan.ipaddr=192.168.77.1/24

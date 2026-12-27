@@ -35,6 +35,10 @@ cp -a overlay/. "$src/base-files/." /zwrt/package/zx279131/zx279131-pon-tools/fi
 bash /out/install-luci.sh "$PWD/radio-root"
 cp -a uplink/root/. radio-root/
 ln -sfn ../init.d/d847-uplink radio-root/etc/rc.d/S17d847-uplink
+if [ "${D847_L2_PROBE:-0}" = 1 ] && [ "${D847_RX_BATCH:-0}" = 1 ] && [ "${D847_RESCUE:-0}" != 1 ]; then
+  install -m755 /out/d847-bridge-accel radio-root/etc/init.d/d847-bridge-accel
+  ln -sfn ../init.d/d847-bridge-accel radio-root/etc/rc.d/S99d847-bridge-accel
+fi
 bash /out/install-d847-mesh.sh "$PWD/radio-root"
 panel=/zwrt/package/zx279131/d847-panel
 mkdir -p panel-keys radio-root/lib/modules/7.3.10 full-wpad
@@ -135,6 +139,8 @@ sed -e 's/#address-cells = <1>/#address-cells = <2>/' \
 if [ "${D847_NAND:-0}" = 1 ]; then out=sk-d847-nand.itb; fi
 if [ "${D847_EXPAND:-0}" = 1 ]; then out=sk-d847-184-bridge-mesh.itb; fi
 if [ "${D847_RX_BATCH:-0}" = 1 ]; then out="${out%.itb}-rx-batch.itb"; fi
+if [ "${D847_TX_FAST:-0}" = 1 ]; then out="${out%.itb}-tx-fast.itb"; fi
+if [ "${D847_L2_PROBE:-0}" = 1 ]; then out="${out%.itb}-l2-mtu-auto.itb"; fi
 if [ "${D847_RESCUE:-0}" = 1 ]; then out=sk-d847-184-rescue.itb; fi
 mkimage -f radio64.its "$out"
 if [ "${D847_EXPAND:-0}" = 1 ]; then test "$(stat -c%s "$out")" -le 25165344; fi

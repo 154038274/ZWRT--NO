@@ -219,6 +219,27 @@ struct zx_pp_offload {
 	atomic_t up_wifi_flows;
 #ifdef D847_IDM
 	struct nf_hook_ops wifi_hooks[2];
+#ifdef D847_L2_PROBE
+	atomic_t l2_armed;
+	atomic_t l2_seen;
+	atomic_t l2_data;
+	bool l2_down;
+	u64 l2_rx_errors;
+	u32 l2_ports[16];
+	u16 l2_hash[16];
+	u8 l2_count;
+	int l2_slot;
+	bool l2_tuple;
+	u32 l2_mtu;
+	__be32 l2_src, l2_dst;
+	int l2_iif;
+	u8 l2_lan;
+	u8 l2_mac[2 * ETH_ALEN];
+	unsigned long l2_used;
+	u32 l2_tx, l2_drop;
+	u64 l2_sent;
+	struct delayed_work l2_work;
+#endif
 #endif
 	struct list_head flow_list;
 	struct list_head block_cb_list;
@@ -1096,6 +1117,26 @@ static void zx_pp_flow_remove_locked(struct zx_pp_offload *offload,
 	u32 sta[2] = { 0, 0 };
 	int i;
 
+#ifdef D847_L2_PROBE
+	if (entry->cookie == (unsigned long)&offload->l2_work) {
+		atomic_set(&offload->l2_armed, -1);
+		synchronize_net();
+		if (offload->l2_down) {
+			for (i = 1; i < offload->l2_count; i++) {
+				u16 h = offload->l2_hash[i];
+
+				zx_pp_cla_write_hash(offload->eth, h, zeros);
+				if (!zx_pp_cla_read(offload->eth, 28, h + 1, sta, 2))
+					offload->hw_bytes_total += sta[0];
+				zx_pp_cla_write(offload->eth, 28, h + 1, zeros, 2);
+				zx_pp_cla_write(offload->eth, 29, h, zeros, 1);
+				zx_pp_cla_write(offload->eth, 30, h, zeros, 1);
+				clear_bit(h, offload->hash_used);
+			}
+			offload->l2_count = 0;
+		}
+	}
+#endif
 	if (entry->in_up_wifi_ht) {
 		hash_del_rcu(&entry->up_wifi_hnode);
 		atomic_dec(&offload->up_wifi_flows);
@@ -1108,6 +1149,14 @@ static void zx_pp_flow_remove_locked(struct zx_pp_offload *offload,
 	zx_pp_cla_write(offload->eth, 28, entry->stat_idx, zeros, 2);
 	zx_pp_cla_write(offload->eth, 29, entry->hash_addr, zeros, 1);
 	zx_pp_cla_write(offload->eth, 30, entry->hash_addr, zeros, 1);
+#ifdef D847_L2_PROBE
+	if (entry->cookie == (unsigned long)&offload->l2_work) {
+		usleep_range(2000, 3000);
+		zx_pp_rx_mac_release(offload, offload->l2_slot);
+		offload->l2_slot = -1;
+		atomic_set_release(&offload->l2_armed, 0);
+	}
+#endif
 
 	zx_pp_flow_op_release(offload, entry->dir, entry->flow_id,
 			      entry->has_vlan_op);
@@ -2213,6 +2262,9 @@ static int zx_pp_offload_debugfs_show(struct seq_file *m, void *v)
 	return 0;
 }
 DEFINE_SHOW_ATTRIBUTE(zx_pp_offload_debugfs);
+#ifdef D847_L2_PROBE
+#include "idm-l2-probe.h"
+#endif
 
 static int zx_pp_offload_init(struct zx_eth *eth)
 {
@@ -2290,6 +2342,10 @@ static int zx_pp_offload_init(struct zx_eth *eth)
 	offload->indr_registered = true;
 #endif
 
+#ifdef D847_L2_PROBE
+	INIT_DELAYED_WORK(&offload->l2_work, d847_l2_tick);
+	schedule_delayed_work(&offload->l2_work, HZ);
+#endif
 	offload->dbg_dir = debugfs_create_dir("zx279131-pp", NULL);
 	if (!IS_ERR_OR_NULL(offload->dbg_dir)) {
 		offload->dbg_file = debugfs_create_file("offload", 0444,
@@ -2327,6 +2383,9 @@ static void zx_pp_offload_exit(struct zx_eth *eth)
 	if (!offload)
 		return;
 
+#ifdef D847_L2_PROBE
+	cancel_delayed_work_sync(&offload->l2_work);
+#endif
 	if (offload->inet_nb_registered) {
 		unregister_inetaddr_notifier(&offload->inetaddr_nb);
 		offload->inet_nb_registered = false;
