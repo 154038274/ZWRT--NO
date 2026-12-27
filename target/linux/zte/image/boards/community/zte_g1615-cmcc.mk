@@ -25,12 +25,16 @@
 #   sane. Non-fatal: "eeprom load fail, use default bin" (no caldata node,
 #   same as F7615MV30).
 #
-# FLASHING NOTE: stock zxboot reads kernel1/kernel2 (0x1700000 / 0x3f00000).
-#   Once the nand-ubi layout is written, switch U-Boot env to boot the FIT at
-#   0x01700000 (see the other ZTE boards for the exact env).
+# FLASHING NOTE: stock zxboot reads kernel1 (0x1700000) and looks for the
+#   0x99999999 vendor header there. The sysupgrade image now carries that
+#   header (pure-FIT slot, rootfs_size=0, shared UBI), so stock zxboot boots
+#   it directly — no U-Boot env change is needed. Do NOT switch bootcmd to a
+#   raw FIT boot on this board: the vendor U-Boot NAND driver is broken
+#   (zx_sfc cs_regmap stays NULL, nand read aborts), so the env-based FIT
+#   boot workaround used by other boards does not work here.
 #
 define Device/zte_g1615-cmcc
-  $(Device/zte-xgpon-onu-nand-ubi)
+  $(Device/zte-xgpon-onu-zxboot-ubi-g1615)
   DEVICE_VENDOR := ZTE
   DEVICE_MODEL := ZXHN G1615 CMCC
   DEVICE_DTS := zx279133-zte-g1615-cmcc

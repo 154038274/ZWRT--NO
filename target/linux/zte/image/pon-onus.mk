@@ -69,6 +69,19 @@ define Device/zte-xgpon-onu-zxboot-ubi
   IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
 endef
 
+# Stock zxboot kernel1 (0x99999999 header + pure FIT, rootfs_size=0) + shared UBI.
+# G1615 CMCC: kernel1 slot @ 0x1700000, 0x2800000 (40 MiB). zxboot boots the FIT
+# as #conf@<ZXICVID> taken from the OEM metadata, so emit config-1 (default) plus
+# the ZX279133-family config aliases as sibling FIT configurations sharing the
+# same kernel/FDT payload.
+define Device/zte-xgpon-onu-zxboot-ubi-g1615
+  $(Device/zte-xgpon-onu)
+  DEVICE_DTS_CONFIG := config-1 conf@133 conf@00080002 conf@00080009
+  KERNEL = kernel-bin | gzip | fit gzip $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb | zte-onu-kernel-slot 0x2800000
+  KERNEL_SIZE := 16384k
+  IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
+endef
+
 # Standard OpenWrt NAND/SPI-NAND (raw kernel + shared linux,ubi sysupgrade-tar).
 define Device/zte-xgpon-onu-nand-ubi
   $(Device/zte-xgpon-onu)
