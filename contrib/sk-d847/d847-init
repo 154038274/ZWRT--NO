@@ -8,7 +8,14 @@ mv -f /lower/sbin/init.real /lower/sbin/init || exit 1
 mount -t sysfs sysfs /sys
 mount -t devtmpfs devtmpfs /dev
 root=/lower
-if /sbin/d847-ubi && mount -t ubifs ubi0:rootfs_data /data; then
+ready=1
+if [ -f /sbin/d847_join.ko ]; then
+    mount -t proc proc /proc
+    insmod /sbin/d847_join.ko || ready=0
+    grep -qw d847_rescue=1 /proc/cmdline && ready=0
+    umount /proc
+fi
+if [ "$ready" = 1 ] && /sbin/d847-ubi && mount -t ubifs ubi0:rootfs_data /data; then
     mkdir -p /data/upper /data/work
     if mount -t overlay overlay -o lowerdir=/lower,upperdir=/data/upper,workdir=/data/work /merged; then
         mount -o move /data /merged/overlay && mount -o move /lower /merged/rom || exit 1

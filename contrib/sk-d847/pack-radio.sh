@@ -15,6 +15,16 @@ if [ "${D847_NAND:-0}" = 1 ]; then
             partition@ec00000 { label = "oem-backup"; reg = <0x0ec00000 0x01000000>; read-only; };\
             partition@fc00000 {' "$kernel/arch/arm64/boot/dts/zte/$board.dts"
 fi
+if [ "${D847_EXPAND:-0}" = 1 ]; then
+  test "${D847_NAND:-0}" = 1
+  sed -i '/partition@200000 {/,/partition@4200000 {/c\
+            partition@200000 { label = "kernel0"; reg = <0x00200000 0x01800000>; read-only; };\
+            partition@1a00000 { label = "d847-extra"; reg = <0x01a00000 0x02800000>; };\
+            partition@4200000 {' "$kernel/arch/arm64/boot/dts/zte/$board.dts"
+  mkdir -p join
+  cp /out/join/{Makefile,d847_join.c} join/
+  make -C "$kernel" M="$PWD/join" modules
+fi
 make -C "$kernel" "zte/$board.dtb"
 mkdir -p omci
 cp -a /zwrt/package/zx279131/zx279131-omci1/src/. omci/
@@ -80,6 +90,12 @@ aarch64-linux-gnu-strip --strip-debug radio-root/lib/modules/7.3.10/*.ko
     mv sbin/init sbin/init.real
     ln -s /init sbin/init
     install -m755 /out/d847-init init
+    if [ "${D847_EXPAND:-0}" = 1 ]; then
+      install -m644 ../join/d847_join.ko sbin/d847_join.ko
+      if [ "${D847_RESCUE:-0}" = 1 ]; then
+        sed -i 's/^ready=1$/ready=0/' init
+      fi
+    fi
   fi
   find . -print0 | LC_ALL=C sort -z | cpio --null -o -H newc --owner=0:0 > ../radio.cpio
 )
@@ -94,7 +110,10 @@ sed -e 's/#address-cells = <1>/#address-cells = <2>/' \
     -e 's/load = <0x80200000>/load = <0x0 0x80200000>/' \
     -e 's/entry = <0x80200000>/entry = <0x0 0x80200000>/' radio.its > radio64.its
 if [ "${D847_NAND:-0}" = 1 ]; then out=sk-d847-nand.itb; fi
+if [ "${D847_EXPAND:-0}" = 1 ]; then out=sk-d847-184.itb; fi
+if [ "${D847_RESCUE:-0}" = 1 ]; then out=sk-d847-184-rescue.itb; fi
 mkimage -f radio64.its "$out"
+if [ "${D847_EXPAND:-0}" = 1 ]; then test "$(stat -c%s "$out")" -le 25165344; fi
 test "$(fdtget -tx "$out" /images/kernel-1 load)" = "0 80200000"
 test "$(fdtget -tx "$out" /images/kernel-1 entry)" = "0 80200000"
 cp "$out" radio.dtb /out/

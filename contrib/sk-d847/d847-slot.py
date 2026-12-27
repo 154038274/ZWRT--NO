@@ -63,7 +63,7 @@ def main():
     parser.add_argument("fit", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    require(args.fit.stat().st_size <= SIZE-HEADER, "镜像超出 32 MiB")
+    require(args.fit.stat().st_size <= 0x1800000-HEADER, "镜像超出 24 MiB，侵入扩容数据区")
     fit = args.fit.read_bytes()
     require(fit[:8] == struct.pack(">II", 0xd00dfeed, len(fit)), "FIT 长度错误")
     with args.backup.open("rb") as source:
@@ -77,7 +77,7 @@ def main():
             headers.append(bytearray(slot[:HEADER]))
     check_fit(args.fit)
     args.output.mkdir(exist_ok=True)
-    for i, header in enumerate(headers):
+    for i, header in enumerate(headers[:1]):
         total = (HEADER+len(fit)+15) & ~15
         struct.pack_into("<7I", header, 84, total, len(fit), HEADER, zlib.crc32(fit), 0, total, 0)
         struct.pack_into("<I", header, 0x118, zlib.crc32(header[20:0x118]))

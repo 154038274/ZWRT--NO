@@ -37,10 +37,14 @@ function usage(label, now, prev) {
 		return '采样中…';
 	const elapsed = now.total - prev.total;
 	const pct = Math.max(0, 100 * (1 - (now.idle - prev.idle) / elapsed)).toFixed(1);
-	return E('div', {
-		'class': 'cbi-progressbar', role: 'progressbar', title: pct + '%',
-		'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct
-	}, E('div', { style: 'width:' + pct + '%' }));
+	return E('div', { style: 'display:flex;align-items:center;gap:.8em' }, [
+		E('strong', { style: 'min-width:5.5ch;font-variant-numeric:tabular-nums' }, pct + '%'),
+		E('div', {
+			role: 'progressbar', 'aria-label': label, 'aria-valuemin': 0,
+			'aria-valuemax': 100, 'aria-valuenow': pct,
+			style: 'flex:1;height:6px;border-radius:3px;overflow:hidden;background:rgba(128,128,128,.22)'
+		}, E('div', { style: 'height:100%;background:var(--primary,#3796ad);width:' + pct + '%' }))
+	]);
 }
 
 function localTime(seconds) {
@@ -86,7 +90,7 @@ return baseclass.extend({
 			[_('Load Average'), Array.isArray(system.load) ? system.load.map(v => (v / 65535).toFixed(2)).join(', ') : null]
 		];
 		const current = counters(raw);
-		for (const [id, label] of [['cpu', 'CPU 总占用率'], ['cpu0', '核心 0（CPU0）'], ['cpu1', '核心 1（CPU1）']])
+		for (const [id, label] of [['cpu', 'CPU 总占用率'], ['cpu0', '核心 0（CPU0）占用率'], ['cpu1', '核心 1（CPU1）占用率']])
 			rows.push([label, usage(label, current.get(id), this.previous?.get(id))]);
 		this.previous = current;
 		if (flow.hw != null || flow.sw != null)

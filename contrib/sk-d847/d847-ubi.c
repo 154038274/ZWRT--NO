@@ -25,13 +25,20 @@ int main(void)
         number("/sys/class/mtd/mtd8/offset") != 0x5c00000 ||
         number("/sys/class/mtd/mtd8/size") != 0x9000000) return 1;
     fclose(f);
+    if (!access("/sbin/d847_join.ko", F_OK)) {
+        f = fopen("/sys/class/mtd/mtd11/name", "r");
+        if (!f || !fgets(name, sizeof name, f) || strcmp(name, "d847-combined\n") ||
+            number("/sys/class/mtd/mtd11/size") != 0xb800000) return 1;
+        fclose(f);
+        attach.mtd_num = 11;
+    }
     int fd = open("/dev/ubi_ctrl", O_RDWR);
     if (fd < 0 || ioctl(fd, UBI_IOCATT, &attach) < 0) {
         perror("D847 UBI attach");
         return 1;
     }
     close(fd);
-    if (!access("/dev/ubi0_0", F_OK)) return 0;
+    if (!access("/sys/class/ubi/ubi0_0", F_OK)) return 0;
     vol.bytes = number("/sys/class/ubi/ubi0/avail_eraseblocks") *
                 number("/sys/class/ubi/ubi0/eraseblock_size");
     strcpy(vol.name, "rootfs_data");

@@ -8,14 +8,18 @@
 
 输出 sk-d847-lan1-dualstack-luci.itb 用于 TTL 和 TFTP 内存启动。LAN1 默认为 DHCP 上联，LAN3 可用于管理。保留已实测可启动的旧版 ITB 和独立供电的串口。恢复演练需在维护窗口进行，在 U-Boot 中临时用 tftpboot 88000000 加载已验证的内存镜像，核对传输长度后 bootm 88000000。不要保存环境。断电会丢失内存系统改动。
 
-## NAND 启动和持久化
+## 184 MiB 持久化布局
 
-在上述实验构建环境中加入 D847_NAND=1，生成 sk-d847-nand.itb。此选项改变设备树和早期启动流程，仅适用于已核实下列布局的 SK-D847。普通内存救援请使用不带该选项的版本。禁止把裸 ITB 或候选文件直接交给 LuCI sysupgrade。
+已在创维 SK-D847（ZX279131，256 MiB NAND）验证自动启动。构建时使用 `D847_EXPAND=1 D847_NAND=1 D847_IDM=1 D847_DUALSTACK=1 bash /out/build-hwnat.sh`，生成 sk-d847-184.itb。扩容后不要再启动旧的 144 MiB 可写镜像。救援时另加 D847_RESCUE=1，使用 sk-d847-184-rescue.itb 在内存启动，不自动挂载 UBI。内核固定命令行可能忽略 U-Boot 临时传参。
 
-本机原厂启动日志确认使用 256 MiB NAND、128 KiB 擦除块、2048 字节页。kernel0 从 0x00200000 开始，kernel1 从 0x02200000 开始，各 32 MiB。原厂两个槽的 FIT 均位于槽内 0x1e0，头 CRC32 覆盖 [0x14, 0x118)，FIT CRC32 位于 0x60，末尾 0xff 补齐到 16 字节。使用 Python 3、fdtget、dumpimage 运行 `python3 d847-slot.py 已校验的本机nand-1.bin sk-d847-nand.itb 新输出目录`。各槽候选包含本机原厂头字段，勿公开。NAND 写入还需以 0xff 补齐到页边界。
+| 起始偏移 | 长度 | 用途 |
+|---|---:|---|
+| 0x00200000 | 24 MiB | kernel0，唯一启动槽 |
+| 0x01a00000 | 40 MiB | 原 kernel0 末尾和整个 kernel1 |
+| 0x05c00000 | 144 MiB | 原电话、OSGi 和插件数据区前段 |
 
-实机原厂 BootImageNum 为 1，确认从 kernel1 启动。先在 RAM 测试带头镜像，备份并初始化数据区，写入 kernel0，逐字节回读比对，从 NAND 手动引导验证。最终只修改 others 首个擦除块内 BootImageNum 的末位，保留其他字节。重启日志确认选择 0、读取偏移 0x200000，配置跨重启保留。未改 U-Boot 和 kernel1。此流程由串口单步核对完成，d847-upgrade.sh 所假设的 boot_slot 参数在本机不存在，脚本不能用于自动安装。
+d847_join 按 144 MiB 在前、40 MiB 在后的顺序拼接，生成 d847-combined。禁止交换顺序或单独写任一成员。保留 U-Boot、others、参数、WLAN 和 0x0ec00000 以后的区域。实际根目录容量 159.0 MiB，初始可用约 154.3 MiB。原厂 kernel1 已被 UBI 使用，恢复原厂必须依靠同机离线备份。
 
-数据区 [0x05c00000, 0x0ec00000) 合并原电话应用、OSGi 和前 80 MiB 插件空间。该区域原有数据会丢失，必须事先另存。保留 0x0ec00000 之后可能含备份的区域以及原厂参数、WLAN 等分区。144 MiB 原始容量经 UBI、UBIFS 和保留空间扣减，首次实测可用约 117.3 MiB。若无法挂载，系统回退到临时根目录，可通过 df -h / 和 /proc/mounts 区分。
+从旧版迁移必须先校验整片备份、当前可写层和启动槽。加载扩容镜像可能立即回收 kernel1。旧 UBIFS 的最大逻辑块数固定，需在独立救援系统中离线迁移、扩卷、重建文件系统并还原 upper（包括白化节点），不能只改设备树。迁移工具不随固件自动执行。
 
-原厂 kernel1 仍在，但原厂应用区已改用 UBI。禁止仅切回 kernel1 后假定原厂功能完整，原厂系统也可能重新格式化数据区。恢复前应从只读内存系统备份 OpenWrt 数据，并按同机备份恢复原厂应用区与启动记录。未做断电恢复或原厂回退验证。
+在可信主机用 Python 3、fdtget、dumpimage 执行 `python3 d847-slot.py 已校验的本机nand-1.bin sk-d847-184.itb 新输出目录`。封装器核对原厂两槽，限定 24 MiB，仅生成 kernel0 候选。厂商头长度 0x1e0，头 CRC32 覆盖 [0x14,0x118)，末尾按 16 字节补 0xff。写 NAND 还需要按 2048 字节页对齐。U-Boot 仍报告旧的 32 MiB 槽大小，绝不能据此整槽擦除。候选含本机信息，勿上传。禁止使用旧 d847-upgrade.sh 或 LuCI sysupgrade。
