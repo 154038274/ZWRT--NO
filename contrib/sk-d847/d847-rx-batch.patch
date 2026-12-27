@@ -1,0 +1,53 @@
+--- a/drivers/net/ethernet/zte/zx279131-eth.c
++++ b/drivers/net/ethernet/zte/zx279131-eth.c
+@@ -771,12 +771,18 @@
+ 	zx_pp_wr(g, 0xc064, 1);
+ }
+ 
++static bool d847_rx_batch;
++module_param(d847_rx_batch, bool, 0600);
++MODULE_PARM_DESC(d847_rx_batch, "Batch GE frames after releasing PP descriptors");
++
+ static int zx_pp_rx_queue(struct zx_eth *g, int qidx, int budget)
+ {
+ 	struct zx_rx_desc *ring = (struct zx_rx_desc *)
+ 		((char *)g->rx_ring + ((u32)qidx << 16));
+ 	u32 tail = g->rxq_tail[qidx];
+ 	int i, good = 0, bad = 0;
++	bool batch = qidx < 8 && READ_ONCE(d847_rx_batch);
++	LIST_HEAD(received);
+ 
+ 	for (i = 0; i < budget; i++) {
+ 		struct zx_rx_desc *d = &ring[tail];
+@@ -837,7 +843,8 @@
+ 							DMA_FROM_DEVICE);
+ 				{
+ 					struct sk_buff *skb =
+-						netdev_alloc_skb_ip_align(dev, len);
++						batch ? napi_alloc_skb(&g->napi, len) :
++							netdev_alloc_skb_ip_align(dev, len);
+ 					if (skb) {
+ 						skb_put(skb, len);
+ 						memcpy(skb->data,
+@@ -847,7 +854,10 @@
+ 						skb->protocol = eth_type_trans(skb, dev);
+ 						dev->stats.rx_packets++;
+ 						dev->stats.rx_bytes += len;
+-						netif_receive_skb(skb);
++						if (batch)
++							list_add_tail(&skb->list, &received);
++						else
++							netif_receive_skb(skb);
+ 					} else {
+ 						dev->stats.rx_dropped++;
+ 					}
+@@ -865,6 +875,9 @@
+ 		zx_pp_release_rx_desc(g, qidx, bad, 0);
+ 	if (good)
+ 		zx_pp_release_rx_desc(g, qidx, good, 1);
++
++	if (!list_empty(&received))
++		netif_receive_skb_list(&received);
+ 
+ 	return budget;
+ }

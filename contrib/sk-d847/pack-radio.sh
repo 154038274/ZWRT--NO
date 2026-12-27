@@ -134,6 +134,7 @@ sed -e 's/#address-cells = <1>/#address-cells = <2>/' \
     -e 's/entry = <0x80200000>/entry = <0x0 0x80200000>/' radio.its > radio64.its
 if [ "${D847_NAND:-0}" = 1 ]; then out=sk-d847-nand.itb; fi
 if [ "${D847_EXPAND:-0}" = 1 ]; then out=sk-d847-184-bridge-mesh.itb; fi
+if [ "${D847_RX_BATCH:-0}" = 1 ]; then out="${out%.itb}-rx-batch.itb"; fi
 if [ "${D847_RESCUE:-0}" = 1 ]; then out=sk-d847-184-rescue.itb; fi
 mkimage -f radio64.its "$out"
 if [ "${D847_EXPAND:-0}" = 1 ]; then test "$(stat -c%s "$out")" -le 25165344; fi

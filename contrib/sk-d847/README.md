@@ -26,6 +26,12 @@ SK-D847 的 WPS、无线开关、灯光、Reset 分别接 GPIO4.9、GPIO4.6、GP
 
 输出 sk-d847-lan1-dualstack-luci.itb 用于 TTL 和 TFTP 内存启动。LAN1 默认为 DHCP 上联，LAN3 可用于管理。保留已实测可启动的旧版 ITB 和独立供电的串口。恢复演练需在维护窗口进行，在 U-Boot 中临时用 tftpboot 88000000 加载已验证的内存镜像，核对传输长度后 bootm 88000000。不要保存环境。断电会丢失内存系统改动。
 
+## AP 下载批量接收实验
+
+在下述 184 MiB 构建命令前加 `D847_RX_BATCH=1`，生成独立的 `sk-d847-184-bridge-mesh-rx-batch.itb`。实验内核默认沿用逐帧接收。启动后向 `/sys/module/zx279131_eth/parameters/d847_rx_batch` 写入 1 启用，写入 0 恢复。每次轮询按队列读取开关，GE 帧通过 NAPI 分配，归还描述符后按原顺序批量提交。PON 接收回调保持不变。这个选项优化 CPU 收包路径，不会启用 PP 桥接流表。
+
+比较时固定终端、频段、测速服务和并发数，先确认终端仍关联本机。交替开关，按实际采样时长计算无线发送字节增量和双核忙时，记录 qmg_drop 增量、延迟及重传。只在相近吞吐下比较 CPU 开销。TFTP 临时启动仍会挂载现有 UBIFS 配置层。
+
 ## 184 MiB 持久化布局
 
 已在创维 SK-D847（ZX279131，256 MiB NAND）验证自动启动。构建时使用 `D847_EXPAND=1 D847_NAND=1 D847_IDM=1 D847_DUALSTACK=1 bash /out/build-hwnat.sh`，生成 sk-d847-184-bridge-mesh.itb。扩容后不要再启动旧的 144 MiB 可写镜像。救援时另加 D847_RESCUE=1，使用 sk-d847-184-rescue.itb 在内存启动，不自动挂载 UBI。内核固定命令行可能忽略 U-Boot 临时传参。

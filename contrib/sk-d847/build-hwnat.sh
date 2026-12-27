@@ -12,6 +12,9 @@ if [ "${D847_IDM:-0}" = 1 ]; then
   patch -F0 -p1 < /out/idm-driver.patch
   cp /out/idm-*.h ../linux-7.3.10/drivers/net/ethernet/zte/
 fi
+if [ "${D847_RX_BATCH:-0}" = 1 ]; then
+  patch -F0 -p1 < /out/d847-rx-batch.patch
+fi
 cp /out/d847-hwnat.h ../linux-7.3.10/drivers/net/ethernet/zte/d847-pp.h
 if [ "${D847_DUALSTACK:-0}" = 1 ]; then
   test "${D847_IDM:-0}" = 1
