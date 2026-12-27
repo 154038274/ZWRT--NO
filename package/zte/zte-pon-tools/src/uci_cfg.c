@@ -2291,6 +2291,13 @@ static void apply_common_pon_opt(struct zte_uci_cfg *cfg, const char *key,
 	} else if (!strcmp(key, "mode") && *val && (!only_if_empty || !cfg->mode_str[0])) {
 		snprintf(cfg->mode_str, sizeof(cfg->mode_str), "%s", val);
 		cfg->pon_mode = zte_mode_from_str(val);
+	} else if (!strcmp(key, "net_led") && *val) {
+		if (!strcasecmp(val, "wan"))
+			snprintf(cfg->net_led_source, sizeof(cfg->net_led_source),
+				 "wan");
+		else
+			snprintf(cfg->net_led_source, sizeof(cfg->net_led_source),
+				 "pon");
 	} else if ((!strcmp(key, "device") || !strcmp(key, "netdev") ||
 		    !strcmp(key, "pon_netdev")) && *val) {
 		snprintf(cfg->netdev, sizeof(cfg->netdev), "%s", val);
@@ -2789,6 +2796,7 @@ int zte_load_uci_cfg(const char *pon_cfg_path, const char *legacy_zte_cfg_path,
 		snprintf(out->netdev, sizeof(out->netdev), "%s", detected_dev);
 	else
 		snprintf(out->netdev, sizeof(out->netdev), "pon");
+	snprintf(out->net_led_source, sizeof(out->net_led_source), "pon");
 	snprintf(out->oam_profile, sizeof(out->oam_profile), "ctc");
 	snprintf(out->epon_auth_mode, sizeof(out->epon_auth_mode), "auto");
 	snprintf(out->operator_id, sizeof(out->operator_id), "CTC");
