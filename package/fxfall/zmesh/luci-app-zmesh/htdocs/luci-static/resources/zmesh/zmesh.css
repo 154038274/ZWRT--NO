@@ -906,7 +906,7 @@ body.dark .zmesh-modal {
 }
 
 
-/* ---- Topology modernization & floor plans (v1.1.0-r24) ---- */
+/* ---- Topology modernization & floor plans (v1.1.0-r25) ---- */
 .zmesh-topo-toolbar {
 	display: flex;
 	flex-direction: column;
@@ -1476,6 +1476,28 @@ body.dark .zmesh-modal {
 	width: 100%;
 	height: auto;
 	display: block;
+}
+
+.zmesh-fp-editor-hit {
+	fill: transparent;
+	stroke: transparent;
+	stroke-width: 4;
+	cursor: grab;
+	touch-action: none;
+	transition: fill 0.14s ease, stroke 0.14s ease;
+}
+
+.zmesh-fp-editor-hit:hover {
+	fill: var(--zmesh-accent-soft);
+	stroke: var(--zmesh-accent);
+	stroke-opacity: 0.55;
+}
+
+.zmesh-fp-editor-hit.is-dragging {
+	cursor: grabbing;
+	fill: var(--zmesh-accent-soft);
+	stroke: var(--zmesh-accent);
+	stroke-opacity: 0.85;
 }
 
 .zmesh-fp-editor-total {

@@ -954,10 +954,10 @@ function editableLayoutTransform(roomList, W, H, pad) {
 	};
 }
 
-function layoutRoomsPx(roomList, W, H, pad) {
+function layoutRoomsPx(roomList, W, H, pad, fixedTr) {
 	if (!roomList || !roomList.length)
 		return [];
-	var tr = editableLayoutTransform(roomList, W, H, pad);
+	var tr = fixedTr || editableLayoutTransform(roomList, W, H, pad);
 	return roomList.map(function(r) {
 		return {
 			id: r.id,
@@ -1587,44 +1587,132 @@ function buildPreviewForId(planId) {
 	return buildPreviewSvg(buildPlanById(id));
 }
 
-function buildEditorPreviewSvg(rooms, planId) {
+function roomPadForPlan(planId) {
+	var base = getBasePlan(planId);
+	return base && base.kind === 'custom' ? 24 : 34;
+}
+
+function editableLayoutTransformForRooms(rooms, planId) {
+	var base = getBasePlan(planId);
+	return editableLayoutTransform(rooms, base.width, base.height, roomPadForPlan(planId));
+}
+
+function resolveDraftRooms(rooms, pinnedId) {
+	return resolveRoomOverlaps(rooms || [], pinnedId || null);
+}
+
+function attachEditorRoomDrag(svg, opts) {
+	if (!svg || !opts || typeof opts.onMove !== 'function')
+		return;
+	var hits = svg.querySelectorAll('.zmesh-fp-editor-hit');
+	if (!hits || !hits.length)
+		return;
+	var active = null;
+	function screenScale() {
+		var vb = String(svg.getAttribute('viewBox') || '0 0 1000 680').trim().split(/\s+/);
+		var vw = Number(vb[2]) > 0 ? Number(vb[2]) : 1000;
+		var rect = svg.getBoundingClientRect();
+		return rect.width > 0 ? (rect.width / vw) : 1;
+	}
+	function onMove(ev) {
+		if (!active)
+			return;
+		var dx = (ev.clientX - active.clientX) / active.scale;
+		var dy = (ev.clientY - active.clientY) / active.scale;
+		if (!active.moved && Math.abs(dx) < 3 && Math.abs(dy) < 3)
+			return;
+		active.moved = true;
+		opts.onMove(active.rid, dx, dy);
+		if (ev.cancelable)
+			ev.preventDefault();
+	}
+	function onUp() {
+		if (!active)
+			return;
+		var cur = active;
+		active = null;
+		window.removeEventListener('pointermove', onMove);
+		window.removeEventListener('pointerup', onUp);
+		window.removeEventListener('pointercancel', onUp);
+		if (typeof opts.onEnd === 'function')
+			opts.onEnd(cur.rid, cur.moved);
+	}
+	Array.prototype.forEach.call(hits, function(hit) {
+		hit.addEventListener('pointerdown', function(ev) {
+			if (active || (ev.button !== undefined && ev.button !== 0))
+				return;
+			var rid = hit.getAttribute('data-editor-room-id');
+			if (!rid)
+				return;
+			var sc = screenScale();
+			if (typeof opts.onStart === 'function')
+				opts.onStart(rid);
+			active = {
+				rid: rid,
+				clientX: ev.clientX,
+				clientY: ev.clientY,
+				scale: sc,
+				moved: false
+			};
+			window.addEventListener('pointermove', onMove, { passive: false });
+			window.addEventListener('pointerup', onUp);
+			window.addEventListener('pointercancel', onUp);
+			if (ev.cancelable)
+				ev.preventDefault();
+		});
+	});
+}
+
+function buildEditorPreviewSvg(rooms, planId, opts) {
 	var base = getBasePlan(planId);
 	var list = Array.isArray(rooms) ? rooms : [];
+	opts = opts || {};
+	var skipResolve = !!opts.skipResolve;
+	var fixedTr = opts.transform || null;
+	var pxList = list.length ?
+		layoutRoomsPx(skipResolve ? list : resolveRoomOverlaps(list, null), base.width, base.height, roomPadForPlan(planId), fixedTr) : [];
+	var svg;
 	if (base.kind === 'custom') {
 		var c = Object.assign({}, base);
-		if (list.length) {
-			var px = layoutRoomsPx(resolveRoomOverlaps(list, null), c.width, c.height, 24);
-			c.rooms = px;
-			c.hasRooms = true;
-			c.edited = true;
-		} else {
-			c.rooms = [];
-			c.hasRooms = false;
-			c.edited = false;
-		}
-		return buildPreviewSvg(c);
-	}
-	if (list.length) {
-		var px2 = layoutRoomsPx(resolveRoomOverlaps(list, null), base.width, base.height, 34);
+		c.rooms = pxList;
+		c.hasRooms = !!pxList.length;
+		c.edited = !!pxList.length;
+		svg = buildPreviewSvg(c);
+	} else if (pxList.length) {
 		var synth = {
 			width: base.width,
 			height: base.height,
-			rooms: px2,
+			rooms: pxList,
 			outer: null,
 			levels: [],
 			loose: true,
 			area: 0
 		};
 		var plan = Object.assign({}, base, {
-			rooms: px2,
+			rooms: pxList,
 			outer: null,
 			levels: [],
 			template: synth,
 			edited: true
 		});
-		return buildPreviewSvg(plan);
+		svg = buildPreviewSvg(plan);
+	} else {
+		svg = buildPreviewSvg(base);
 	}
-	return buildPreviewSvg(base);
+	if (opts.interactive !== false && pxList.length) {
+		var hitLayer = svgNode('g', { 'class': 'zmesh-fp-editor-hits' });
+		pxList.forEach(function(rm) {
+			hitLayer.appendChild(svgNode('rect', {
+				'class': 'zmesh-fp-editor-hit',
+				'x': round1(rm.x), 'y': round1(rm.y),
+				'width': round1(rm.w), 'height': round1(rm.h),
+				'rx': 5,
+				'data-editor-room-id': rm.id
+			}));
+		});
+		svg.appendChild(hitLayer);
+	}
+	return svg;
 }
 
 return baseclass.extend({
@@ -1659,5 +1747,8 @@ return baseclass.extend({
 	translateEditableRoom: translateEditableRoom,
 	addRoomAtPosition: addRoomAtPosition,
 	removeEditableRoom: removeEditableRoom,
+	editableLayoutTransformForRooms: editableLayoutTransformForRooms,
+	resolveDraftRooms: resolveDraftRooms,
+	attachEditorRoomDrag: attachEditorRoomDrag,
 	buildEditorPreviewSvg: buildEditorPreviewSvg
 });

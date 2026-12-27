@@ -1813,9 +1813,6 @@ msgstr "源 BSSID"
 msgid "Target BSSID"
 msgstr "目标 BSSID"
 
-msgid "Signal"
-msgstr "信号"
-
 msgid "No recent roaming or BTM steering events recorded yet."
 msgstr "暂无近期漫游迁移或 802.11v 引导记录。"
 
@@ -2353,8 +2350,11 @@ msgstr "房间数："
 msgid "Total area:"
 msgstr "总面积："
 
-msgid "Changing width/length or area updates the room shape in real time; other rooms move aside automatically and the whole plan is rescaled to fit. Custom room names are saved and displayed as typed."
-msgstr "修改宽/长或面积时房间图形实时更新，其他房间会自动避让，整体户型自适应缩放；自定义房间名称会按输入内容保存并显示。"
+msgid "Drag a room in the preview to reposition it; network devices stay in place. Changing width/length or area updates the room shape in real time; other rooms move aside automatically and the whole plan is rescaled to fit. Custom room names are saved and displayed as typed."
+msgstr "在预览中拖动房间即可调整位置，网络设备保持原位不受影响；修改宽/长或面积时房间图形实时更新，其他房间会自动避让，整体户型自适应缩放；自定义房间名称会按输入内容保存并显示。"
+
+msgid "Room moved. Save to apply."
+msgstr "房间已移动，保存后生效。"
 
 msgid "Room"
 msgstr "房间"

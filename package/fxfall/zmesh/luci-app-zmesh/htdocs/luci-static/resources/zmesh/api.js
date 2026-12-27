@@ -9,7 +9,7 @@
 
 var SVG_NS = 'http://www.w3.org/2000/svg';
 var XLINK_NS = 'http://www.w3.org/1999/xlink';
-var CSS_ID = 'zmesh-css-v14';
+var CSS_ID = 'zmesh-css-v15';
 var ouiPromise = null;
 var i18nPromise = null;
 
@@ -301,7 +301,7 @@ function ensureCss() {
 	var link = document.createElement('link');
 	link.id = CSS_ID;
 	link.rel = 'stylesheet';
-	link.href = L.resource('zmesh/zmesh.css') + '?v=1.1.0-r24';
+	link.href = L.resource('zmesh/zmesh.css') + '?v=1.1.0-r25';
 	document.head.appendChild(link);
 }
 

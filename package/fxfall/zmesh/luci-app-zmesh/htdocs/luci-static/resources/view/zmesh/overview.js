@@ -860,6 +860,7 @@ return view.extend({
 		var totalEl = E('div', { 'class': 'zmesh-fp-editor-total' });
 		var planName = floorplan.getActivePlan().name;
 		var rowRefs = {};
+		var dragState = null;
 
 		function fmt(v) {
 			var n = Math.round(Number(v) * 100) / 100;
@@ -876,8 +877,56 @@ return view.extend({
 			return draft.reduce(function(s, r) { return s + Number(r.mw) * Number(r.mh); }, 0);
 		}
 		function refreshPreview() {
-			var svg = floorplan.buildEditorPreviewSvg(draft, planId);
+			var dragging = !!(dragState && dragState.active);
+			var svg = floorplan.buildEditorPreviewSvg(draft, planId, {
+				skipResolve: dragging,
+				transform: dragging ? dragState.tr : null
+			});
 			dom.content(stage, svg);
+			if (!dragging) {
+				floorplan.attachEditorRoomDrag(svg, {
+					onStart: function(rid) {
+						var rm = findRoom(rid);
+						if (!rm)
+							return;
+						dragState = {
+							active: true,
+							rid: rid,
+							tr: floorplan.editableLayoutTransformForRooms(draft, planId),
+							startMx: rm.mx,
+							startMy: rm.my,
+							moved: false
+						};
+					},
+					onMove: function(rid, dxSvg, dySvg) {
+						if (!dragState || dragState.rid !== rid)
+							return;
+						dragState.moved = true;
+						var scale = Math.max(1, dragState.tr.scale);
+						var nmx = Math.round((dragState.startMx + dxSvg / scale) * 100) / 100;
+						var nmy = Math.round((dragState.startMy + dySvg / scale) * 100) / 100;
+						draft = draft.map(function(r) {
+							if (r.id !== rid)
+								return r;
+							var c = Object.assign({}, r);
+							c.mx = nmx;
+							c.my = nmy;
+							return c;
+						});
+						clearStatus();
+						refreshPreview();
+					},
+					onEnd: function(rid, moved) {
+						if (dragState && dragState.moved) {
+							draft = floorplan.resolveDraftRooms(draft, rid);
+							lastEditedId = rid;
+							setStatus(_('Room moved. Save to apply.'), false);
+						}
+						dragState = null;
+						refreshPreview();
+					}
+				});
+			}
 			totalEl.textContent = (_('Rooms:') + ' ') + draft.length + ' · ' + _('Total area:') + ' ' + fmt(totalArea()) + ' m²';
 		}
 		function clearStatus() {
@@ -1091,7 +1140,7 @@ return view.extend({
 					E('div', { 'class': 'zmesh-fp-editor-planname' }, planName),
 					stage,
 					totalEl,
-					E('div', { 'class': 'zmesh-fp-editor-note' }, _('Changing width/length or area updates the room shape in real time; other rooms move aside automatically and the whole plan is rescaled to fit. Custom room names are saved and displayed as typed.'))
+					E('div', { 'class': 'zmesh-fp-editor-note' }, _('Drag a room in the preview to reposition it; network devices stay in place. Changing width/length or area updates the room shape in real time; other rooms move aside automatically and the whole plan is rescaled to fit. Custom room names are saved and displayed as typed.'))
 				]),
 				E('div', { 'class': 'zmesh-fp-editor-right' }, [
 					E('div', { 'class': 'zmesh-fp-editor-tools' }, [ addBtn, arrangeBtn ]),
