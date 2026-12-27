@@ -34,6 +34,8 @@ rsync -a --delete radio-base/ radio-root/
 cp -a overlay/. "$src/base-files/." /zwrt/package/zx279131/zx279131-pon-tools/files/. /zwrt/package/zx279131/luci-app-zx279131-pon/root/. radio-root/
 bash /out/install-luci.sh "$PWD/radio-root"
 cp -a uplink/root/. radio-root/
+sed -i "s/hostname='ImmortalWrt'/hostname='zwrt'/" radio-root/bin/config_generate
+grep -q "hostname='zwrt'" radio-root/bin/config_generate
 install -m755 /out/95-d847-lan1 radio-root/etc/uci-defaults/
 if [ "${D847_HWNAT:-0}" = 1 ]; then
   out=sk-d847-lan1-hwnat.itb
@@ -110,7 +112,7 @@ sed -e 's/#address-cells = <1>/#address-cells = <2>/' \
     -e 's/load = <0x80200000>/load = <0x0 0x80200000>/' \
     -e 's/entry = <0x80200000>/entry = <0x0 0x80200000>/' radio.its > radio64.its
 if [ "${D847_NAND:-0}" = 1 ]; then out=sk-d847-nand.itb; fi
-if [ "${D847_EXPAND:-0}" = 1 ]; then out=sk-d847-184.itb; fi
+if [ "${D847_EXPAND:-0}" = 1 ]; then out=sk-d847-184-zwrt.itb; fi
 if [ "${D847_RESCUE:-0}" = 1 ]; then out=sk-d847-184-rescue.itb; fi
 mkimage -f radio64.its "$out"
 if [ "${D847_EXPAND:-0}" = 1 ]; then test "$(stat -c%s "$out")" -le 25165344; fi
