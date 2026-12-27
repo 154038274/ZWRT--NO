@@ -57,6 +57,11 @@ if [ "${D847_HWNAT:-0}" = 1 ]; then
       install -Dm755 /out/97-d847-dualstack radio-root/etc/uci-defaults/97-d847-dualstack
     fi
     install -Dm755 /out/98-d847-idm radio-root/etc/hotplug.d/net/98-d847-idm
+    mkdir -p flowstats
+    cp /out/flowstats/{Makefile,d847_flowstats.c} flowstats/
+    make -C "$kernel" M="$PWD/flowstats" modules
+    install -Dm644 flowstats/d847_flowstats.ko radio-root/lib/modules/7.3.10/d847_flowstats.ko
+    install -Dm644 /out/95-d847-flowstats radio-root/etc/modules.d/95-d847-flowstats
   fi
   install -m755 /out/96-d847-hwnat radio-root/etc/uci-defaults/
 fi

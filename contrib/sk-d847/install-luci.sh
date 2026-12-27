@@ -6,7 +6,7 @@ menu=usr/share/luci/menu.d
 mkdir -p "$dst/www" "$dst/$lang" "$dst/$menu"
 cp -R /out/luci-ui/. "$dst/"
 status="$dst/www/luci-static/resources/view/status/include"
-mv "$status/10_system.js" "$status/10_d847_dualcore_v2.js"
+mv "$status/10_system.js" "$status/10_d847_dualcore_v3.js"
 if [ -f "$dst/usr/share/ucode/luci/template/themes/bootstrap/header.ut" ]; then
   patch -F0 -d "$dst" -p1 < /out/d847-luci-overlay.patch
 fi

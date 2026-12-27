@@ -11,7 +11,6 @@ const bench = rpc.declare({ object: 'luci', method: 'getCPUBench' });
 const cpuInfo = rpc.declare({ object: 'luci', method: 'getCPUInfo' });
 const version = rpc.declare({ object: 'luci', method: 'getVersion' });
 const clock = rpc.declare({ object: 'luci', method: 'getUnixtime', expect: { result: 0 } });
-const flows = rpc.declare({ object: 'luci.client-traffic', method: 'summary' });
 
 function counters(raw) {
 	const sample = new Map();
@@ -70,7 +69,7 @@ return baseclass.extend({
 			L.resolveDefault(fs.read('/proc/stat'), null),
 			L.resolveDefault(statuscache.get('luci.version', version, 30000), { branch: 'LuCI' }),
 			L.resolveDefault(clock(), 0),
-			L.resolveDefault(flows(), {}),
+			L.resolveDefault(fs.read('/proc/d847_flowstats'), null),
 			uci.load('system')
 		]);
 	},
@@ -93,8 +92,11 @@ return baseclass.extend({
 		for (const [id, label] of [['cpu', 'CPU 总占用率'], ['cpu0', '核心 0（CPU0）占用率'], ['cpu1', '核心 1（CPU1）占用率']])
 			rows.push([label, usage(label, current.get(id), this.previous?.get(id))]);
 		this.previous = current;
-		if (flow.hw != null || flow.sw != null)
-			rows.push(['转发流数', '硬件 ' + (flow.hw ?? '—') + ' / 软件 ' + (flow.sw ?? '—')]);
+		const counts = /^(\d+)\s+(\d+)$/.exec((flow || '').trim());
+		rows.push(['转发流数', counts
+			? E('span', { title: '按卸载连接统计，双向只计一次，未卸载的普通连接不计入' },
+				'硬件 ' + counts[1] + ' / 软件 ' + counts[2])
+			: '暂不可用']);
 		return E('table', { 'class': 'table' }, rows.map(([label, value]) =>
 			E('tr', { 'class': 'tr' }, [
 				E('td', { 'class': 'td left', width: '33%' }, [label]),
