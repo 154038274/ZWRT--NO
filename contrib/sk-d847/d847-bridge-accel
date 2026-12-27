@@ -1,0 +1,26 @@
+#!/bin/sh /etc/rc.common
+START=99
+STOP=10
+
+params=/sys/module/zx279131_eth/parameters
+
+stop() {
+	local name
+	for name in d847_l2_auto d847_l2_download d847_l2_tuple d847_rx_batch; do
+		[ -w "$params/$name" ] || continue
+		echo N > "$params/$name" || return 1
+	done
+}
+
+start() {
+	local name
+	[ "$(cat /tmp/sysinfo/board_name)" = skyworth,sk-d847 ] || return 0
+	[ "$(uci -q get network.lan.d847_mode)" = bridge ] || return 0
+	for name in d847_rx_batch d847_l2_tuple d847_l2_download d847_l2_auto; do
+		if [ ! -w "$params/$name" ] || ! echo Y > "$params/$name"; then
+			stop
+			logger -t d847-bridge-accel "无法启用 $name，已回退到软件网桥"
+			return 1
+		fi
+	done
+}

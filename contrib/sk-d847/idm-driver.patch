@@ -1,0 +1,21 @@
+--- a/drivers/net/ethernet/zte/zx279131-eth.c
++++ b/drivers/net/ethernet/zte/zx279131-eth.c
+@@ -100,2 +100,4 @@
++#include "idm-types.h"
+ struct zx_eth {
++#include "idm-fields.h"
+ 	struct device *dev;
+@@ -1576,2 +1578,3 @@
++#include "idm-engine.h"
+ #include "d847-pp.h"
+ 
+@@ -1790,2 +1793,5 @@
++	ret = zx_idm_init(pdev, g);
++	if (ret)
++		goto err_unreg;
+ 	rcu_assign_pointer(zx_eth_global, g);
+ 	zx_sw_l2_start(g);
+@@ -1810,2 +1816,3 @@
+ 	rcu_assign_pointer(zx_eth_global, NULL);
++	zx_idm_exit(g);
+ 	synchronize_rcu();

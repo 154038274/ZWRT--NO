@@ -1,0 +1,12 @@
+#!/bin/sh
+
+[ "$(cat /tmp/sysinfo/board_name)" = "skyworth,sk-d847" ] || exit 0
+[ -f /etc/config/pon ] || exit 0
+[ "$(uci -q get pon.main.serial_number)" = "ZTEG00000000" ] || exit 0
+
+uci -q batch <<'EOF'
+set pon.main.auto_calibrate='0'
+set pon.main.bosa='0'
+set pon.main.autopoll='0'
+commit pon
+EOF

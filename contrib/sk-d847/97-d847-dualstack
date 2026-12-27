@@ -1,0 +1,15 @@
+#!/bin/sh
+[ "$(cat /tmp/sysinfo/board_name)" = skyworth,sk-d847 ] || exit 1
+[ "$(uci -q get network.wan.device)" = lan1 ] || exit 1
+uci -q batch <<'EOF'
+set network.wan6=interface
+set network.wan6.device='@wan'
+set network.wan6.proto='dhcpv6'
+set network.wan6.reqaddress='try'
+set network.wan6.reqprefix='auto'
+set dhcp.lan.ra='server'
+set dhcp.lan.dhcpv6='server'
+set dhcp.lan.ra_slaac='1'
+commit network
+commit dhcp
+EOF

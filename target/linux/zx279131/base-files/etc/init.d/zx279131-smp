@@ -16,11 +16,17 @@ pin_irq_affinity() {
 apply_smp_tuning() {
 	local rxq f p
 
-	# Keep Ethernet / PON / MT7915E IRQs on CPU0 and USB / mt76-tx on CPU1.
+	# Bridged Wi-Fi traffic shares the Ethernet RX budget if both IRQs use CPU0.
 	pin_irq_affinity "zx279131-eth" "1"
 	pin_irq_affinity "zx279131-pp" "1"
 	pin_irq_affinity "zx279131-pon" "1"
-	pin_irq_affinity "mt7915e" "1"
+	if [ "$(cat /tmp/sysinfo/board_name)" = skyworth,sk-d847 ] &&
+	   [ "$(uci -q get network.lan.d847_mode)" = bridge ] &&
+	   [ "$(cat /sys/devices/system/cpu/online)" = 0-1 ]; then
+		pin_irq_affinity "mt7915e" "2"
+	else
+		pin_irq_affinity "mt7915e" "1"
+	fi
 	pin_irq_affinity "xhci-hcd" "2"
 	pin_irq_affinity "dwc2" "2"
 

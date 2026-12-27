@@ -1,0 +1,15 @@
+--- a/lib/wifi/mac80211.uc
++++ b/lib/wifi/mac80211.uc
+@@ -86,6 +86,12 @@
+ 			num_global_macaddr = board.wlan.defaults.ssids?.[band_name]?.mac_count;
+ 		}
+ 
++		if (band_name == '5g' && band.he && band.max_width >= 160) {
++			country = 'CN';
++			channel = 36;
++			htmode = 'HE160';
++		}
++
+ 		if (length(info.radios) > 0)
+ 			id += `\nset ${s}.radio='${radio.index}'`;
+ 

@@ -1,0 +1,38 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+set -e
+[ "$(cat /tmp/sysinfo/board_name)" = skyworth,sk-d847 ] || exit 0
+[ "$(uci -q get network.lan.d847_mode)" = bridge ] || exit 0
+case " $(uci -q get network.lan.ipaddr) " in
+	*" 192.168.77.1/24 "*|*" 192.168.77.1 "*) ;;
+	*) exit 0 ;;
+esac
+
+uplink=$(uci -q get network.d847_saved.network_wan_device ||
+	uci -q get network.d847_saved.network_wan_ifname || true)
+uplink=${uplink%%.*}
+case "$uplink" in lan[1-4]) ;; *) uplink=pon0 ;; esac
+
+filter() {
+	tc filter replace dev "$dev" "$direction" protocol "$1" pref "$2" \
+		handle 0xd847 flower skip_hw "$3" 192.168.77.1 action drop
+}
+
+protect() {
+	local dev="$1" direction
+	[ -d "/sys/class/net/$dev" ] || return 0
+	[ -z "${INTERFACE:-}" ] || [ "$INTERFACE" = "$dev" ] || return 0
+	tc qdisc show dev "$dev" | grep -q '^qdisc clsact ' ||
+		tc qdisc add dev "$dev" clsact
+	for direction in ingress egress; do
+		filter arp 47701 arp_tip
+		filter arp 47702 arp_sip
+		filter ip 47703 dst_ip
+		filter ip 47704 src_ip
+	done
+}
+
+protect "$uplink"
+if [ "$uplink" != pon0 ]; then
+	protect pon0
+fi

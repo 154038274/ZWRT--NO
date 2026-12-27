@@ -1,0 +1,269 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+set -e
+umask 077
+
+fail() {
+	echo "$1" >&2
+	exit 1
+}
+
+pending=/etc/d847-uplink.pending
+port=${1:-}
+boot=0
+case "$port" in
+	status) if [ -f "$pending" ]; then cat "$pending"; fi; exit 0 ;;
+	cancel) rm -f "$pending"; exit 0 ;;
+	--boot)
+		if [ ! -f "$pending" ]; then
+			[ "$(uci -q get network.lan.d847_mode)" = bridge ] || exit 0
+			port=bridge
+		else
+			port=$(cat "$pending")
+			rm -f "$pending"
+		fi
+		boot=1
+		;;
+esac
+case "$port" in bridge|pon0|lan[1-4]) ;; *) fail "无效上行口" ;; esac
+[ "$(cat /tmp/sysinfo/board_name)" = skyworth,sk-d847 ] || fail "仅支持 SK-D847"
+port_available() {
+	# S19zx279131-pon registers pon0 after this S17 hook, before S20network.
+	[ -d "/sys/class/net/$1" ] || { [ "$boot" = 1 ] && [ "$1" = pon0 ]; }
+}
+[ "$port" = bridge ] || port_available "$port" || fail "上行口不存在"
+[ -x /sbin/fw4 ] || fail "未安装防火墙"
+lock=/tmp/zte-switch-uplink.lock
+mkdir "$lock" || fail "上行切换正在进行"
+trap 'rm -rf "$lock"' EXIT
+mkdir "$lock/delta"
+
+cfg() {
+	uci -q -t "$lock/delta" "$@"
+}
+get() {
+	cfg get "$1" || true
+}
+sections() {
+	cfg show "$1" | sed -n "s/=$2$//p"
+}
+
+packages="network firewall dhcp"
+for pkg in $packages; do
+	changes="$(uci -q changes "$pkg")"
+	[ -z "$changes" ] || fail "请先应用或撤销 $pkg 的待处理更改"
+	cp -p "/etc/config/$pkg" "$lock/$pkg"
+done
+
+[ "$(get network.lan.device)" = br-lan ] || fail "请先检查 LAN 网桥配置"
+bridge=
+[ -z "$(sections network bridge-vlan)" ] || fail "暂不支持网桥 VLAN 配置"
+for sec in $(sections network device); do
+	if [ "$(get "$sec.name")" = br-lan ]; then
+		bridge=$sec
+		[ "$(get "$sec.vlan_filtering")" != 1 ] || fail "暂不支持 VLAN 过滤网桥"
+	else
+		for member in $(get "$sec.ports"); do
+			case "$port:${member%%.*}" in
+				bridge:pon0|bridge:lan[1-4]|*:"$port") fail "端口已分配给其他网桥" ;;
+			esac
+		done
+	fi
+done
+[ -n "$bridge" ] || fail "未找到 br-lan"
+for sec in $(sections network interface); do
+	case "$sec" in network.wan|network.wan6) continue ;; esac
+	dev="$(get "$sec.device")"
+	case "$port:${dev%%.*}" in
+		bridge:pon0|bridge:lan[1-4]|*:"$port") fail "端口已被 $sec 占用" ;;
+	esac
+done
+
+mode=$(get network.lan.d847_mode)
+archive_uplinks() {
+	for iface in wan wan6; do
+		[ "$(get network.$iface)" = interface ] || continue
+		[ -z "$(get network.d847_saved_$iface)" ] || fail "存在同名上行备份"
+		cfg rename "network.$iface=d847_saved_$iface"
+		cfg set "network.d847_saved_$iface=d847_route"
+	done
+}
+saved_keys="network.lan.ipaddr network.lan.netmask network.lan.ip6assign network.lan.gateway
+network.wan.auto network.wan.disabled network.wan.device network.wan.ifname
+network.wan6.auto network.wan6.disabled network.wan6.device network.wan6.ifname
+dhcp.lan.ignore dhcp.lan.dhcpv4 dhcp.lan.dhcpv6 dhcp.lan.ra dhcp.lan.ndp"
+if [ "$mode" = bridge ]; then
+	[ "$(get network.d847_saved)" = d847_saved ] || fail "缺少原路由配置"
+	if [ "$port" = bridge ]; then
+		if [ "$boot" = 1 ]; then
+			archive_uplinks
+			[ -z "$(cfg changes network)" ] || cfg commit network
+		else
+			rm -f "$pending"
+		fi
+		exit 0
+	fi
+	for iface in wan wan6; do
+		[ "$(get network.d847_saved_$iface)" = d847_route ] || continue
+		[ -z "$(get network.$iface)" ] || fail "上行接口名称冲突"
+		cfg rename "network.d847_saved_$iface=$iface"
+		cfg set "network.$iface=interface"
+	done
+	for key in $saved_keys; do
+		name=$(echo "$key" | tr . _)
+		value=$(get "network.d847_saved.$name")
+		cfg delete "$key" || true
+		[ -n "$value" ] || continue
+		case "$key:$value" in
+			network.lan.ipaddr:*" "*) for addr in $value; do cfg add_list "$key=$addr"; done ;;
+			*) cfg set "$key=$value" ;;
+		esac
+	done
+	cfg delete "$bridge.ports"
+	for member in $(get network.d847_saved.ports); do cfg add_list "$bridge.ports=$member"; done
+	cfg delete network.d847_saved
+	cfg delete network.lan.d847_mode
+	if [ "$(get network.d847mgmt.d847_managed)" = 1 ]; then
+		cfg delete network.d847mgmt
+	fi
+elif [ "$boot" = 0 ]; then
+	nft list chain inet fw4 input_wan >/dev/null 2>&1 || fail "请先启动 WAN 防火墙"
+fi
+
+if [ "$port" = bridge ]; then
+	[ "$(get network.lan.proto)" = static ] || fail "请先将 LAN 设为静态地址"
+	[ "$(get dhcp.lan)" = dhcp ] || fail "未找到 LAN 地址分配配置"
+	[ -z "$(get network.d847_saved)" ] || fail "已有待恢复的路由配置"
+	cfg set network.d847_saved=d847_saved
+	cfg set "network.d847_saved.ports=$(get "$bridge.ports")"
+	for key in $saved_keys; do
+		value=$(get "$key")
+		[ -n "$value" ] || continue
+		name=$(echo "$key" | tr . _)
+		cfg set "network.d847_saved.$name=$value"
+	done
+	for member in pon0 lan1 lan2 lan3 lan4; do
+		port_available "$member" || fail "未找到 $member"
+		case " $(get "$bridge.ports") " in
+			*" $member "*) ;;
+			*) cfg add_list "$bridge.ports=$member" ;;
+		esac
+	done
+	archive_uplinks
+	cfg set network.lan.d847_mode=bridge
+	cfg delete network.lan.ipaddr || true
+	cfg set network.lan.ipaddr=192.168.77.1/24
+	if [ -z "$(get network.d847mgmt)" ]; then
+		cfg set network.d847mgmt=interface
+		cfg set network.d847mgmt.d847_managed=1
+		cfg set network.d847mgmt.device=@lan
+		cfg set network.d847mgmt.proto=dhcp
+		cfg set network.d847mgmt.defaultroute=0
+		cfg set network.d847mgmt.peerdns=0
+		cfg set network.d847mgmt.delegate=0
+	fi
+	for key in netmask ip6assign gateway; do cfg delete "network.lan.$key" || true; done
+	cfg set dhcp.lan.ignore=1
+	for key in dhcpv4 dhcpv6 ra ndp; do cfg set "dhcp.lan.$key=disabled"; done
+else
+old="$(get network.wan.device)"
+[ -n "$old" ] || old="$(get network.wan.ifname)"
+base=${old%%.*}
+case "$base" in ''|pon0|lan[1-4]) ;; *) fail "当前 WAN 设备不支持自动切换" ;; esac
+ports="$(get "$bridge.ports")"
+case "$base" in
+	lan[1-4])
+		case " $ports " in
+			*" $base "*) ;;
+			*) [ "$base" = "$port" ] || cfg add_list "$bridge.ports=$base" ;;
+		esac ;;
+esac
+case " $ports " in
+	*" $port "*) cfg del_list "$bridge.ports=$port" ;;
+	*) [ "$port" = pon0 ] || [ "$port" = "$base" ] || fail "所选端口不在 LAN 网桥中" ;;
+esac
+remaining=0
+for member in $(get "$bridge.ports"); do
+	case "$member" in lan[1-4]) remaining=1 ;; esac
+done
+[ "$remaining" = 1 ] || fail "至少保留一个 LAN 管理口"
+
+if [ "$base" != "$port" ] && [ "$base" != pon0 ] && [ -n "$base" ]; then
+	case " $ports " in *" $base "*) fail "当前 WAN 仍在 LAN 网桥中" ;; esac
+fi
+
+target=$port
+proto="$(get network.wan.proto)"
+case "$proto" in dhcp|pppoe|'') ;; *) fail "请先手动处理静态或特殊 WAN 协议" ;; esac
+if [ "$base" = pon0 ] && [ "$port" != pon0 ]; then
+	cfg set "network.wan.d847_pon_device=$old"
+	cfg set "network.wan.d847_pon_proto=${proto:-pppoe}"
+	cfg set network.wan.proto=dhcp
+elif [ "$port" = pon0 ] && [ "$base" != pon0 ]; then
+	saved="$(get network.wan.d847_pon_device)"
+	case "$saved" in pon0.*) target=$saved ;; esac
+	saved="$(get network.wan.d847_pon_proto)"
+	case "$saved" in dhcp|pppoe) cfg set "network.wan.proto=$saved" ;; *) cfg set network.wan.proto=pppoe ;; esac
+elif [ "$base" = "$port" ]; then
+	[ "$mode" = bridge ] || { rm -f "$pending"; exit 0; }
+	target=$old
+else
+	case "$old" in lan[1-4].*) target="$port.${old#*.}" ;; esac
+fi
+if [ -z "$(get network.wan)" ] && [ -z "$(get network.wan6)" ]; then
+	cfg set network.wan6=interface
+	cfg set network.wan6.proto=dhcpv6
+	cfg set network.wan6.device=@wan
+fi
+cfg set network.wan=interface
+[ -n "$(get network.wan.proto)" ] || cfg set network.wan.proto=dhcp
+cfg set "network.wan.device=$target"
+cfg set network.wan.auto=1
+cfg set network.wan.disabled=0
+cfg delete network.wan.ifname || true
+v6="$(get network.wan6.device)"
+[ -n "$v6" ] || v6="$(get network.wan6.ifname)"
+case "$v6" in
+	@wan|'') ;;
+	"$old"|"$base") cfg set network.wan6.device=@wan
+		cfg delete network.wan6.ifname || true ;;
+	*) fail "WAN6 使用独立设备，请先检查配置" ;;
+esac
+
+zone=
+for sec in $(sections firewall zone); do
+	if [ "$(get "$sec.name")" = wan ]; then
+		zone=$sec
+	else
+		case " $(get "$sec.network") " in *" wan "*|*" wan6 "*) fail "WAN 属于其他防火墙区域" ;; esac
+	fi
+done
+[ -n "$zone" ] || fail "找不到 WAN 防火墙区域"
+case "$(get "$zone.input")" in REJECT|DROP) ;; *) fail "请先限制 WAN 入站访问" ;; esac
+for iface in wan wan6; do
+	[ -n "$(get "network.$iface")" ] || continue
+	case " $(get "$zone.network") " in
+		*" $iface "*) ;;
+		*) cfg add_list "$zone.network=$iface" ;;
+	esac
+done
+fi
+
+if [ "$boot" = 0 ]; then
+	printf '%s\n' "$port" > "$pending.tmp"
+	mv -f "$pending.tmp" "$pending"
+	exit 0
+fi
+
+restore_config() {
+	for pkg in $packages; do
+		cp -p "$lock/$pkg" "/etc/config/$pkg" || return 1
+	done
+}
+
+for pkg in $packages; do
+	if ! cfg commit "$pkg"; then
+		restore_config || fail "恢复配置失败，请检查配置文件"
+		fail "配置保存失败，已回退"
+	fi
+done

@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+case "$ACTION:$INTERFACE" in
+	add:pon0|add:lan[1-4]|register:pon0|register:lan[1-4])
+		INTERFACE="$INTERFACE" /usr/libexec/d847-management ||
+			logger -t d847-management "管理地址隔离失败：$INTERFACE"
+		;;
+esac

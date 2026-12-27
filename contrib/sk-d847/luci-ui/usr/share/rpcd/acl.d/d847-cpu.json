@@ -1,0 +1,17 @@
+{
+  "luci-mod-status-index": {
+    "read": {
+      "file": {
+        "/proc/d847_flowstats": ["read"],
+        "/proc/stat": [
+          "read"
+        ]
+      },
+      "ubus": {
+        "file": [
+          "read"
+        ]
+      }
+    }
+  }
+}

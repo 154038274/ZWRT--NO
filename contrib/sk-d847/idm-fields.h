@@ -1,0 +1,32 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+	/* IDM dual-channel DMA engine for hardware Wi-Fi offload */
+	int idm_irq;
+	bool idm_ready;
+	struct net_device *idm_napi_dev;
+	struct napi_struct idm_napi;
+	struct hrtimer idm_tx_timer;
+	spinlock_t idm_tx_lock;
+	struct zx_idm_rx_desc *idm_rx_ring;
+	dma_addr_t idm_rx_pa;
+	struct zx_idm_tx_desc *idm_tx_ring;
+	dma_addr_t idm_tx_pa;
+	struct page_pool *idm_pool;
+	struct page **idm_rx_page;
+	dma_addr_t *idm_rx_dma;
+	struct sk_buff **idm_tx_skb;
+	dma_addr_t *idm_tx_dma;
+	u16 *idm_tx_len;
+	u8 *idm_tx_mapped;
+	u32 idm_rx_cons;
+	u32 idm_tx_prod;
+	u32 idm_tx_cons;
+	u32 idm_tx_inflight;
+	struct net_device __rcu *idm_wifi_devs[ZX_IDM_WIFI_SLOTS];
+	atomic64_t idm_rx_pkts;
+	atomic64_t idm_rx_bytes;
+	atomic64_t idm_rx_drops;
+	atomic64_t idm_rx_unmapped;
+	atomic64_t idm_tx_pkts;
+	atomic64_t idm_tx_bytes;
+	atomic64_t idm_tx_drops;
+	u32 idm_last;
