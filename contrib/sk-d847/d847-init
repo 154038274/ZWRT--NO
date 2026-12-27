@@ -1,0 +1,21 @@
+#!/bin/sh
+export INITRAMFS=1 PATH=/bin:/sbin:/usr/bin:/usr/sbin
+dirs=$(echo *)
+mkdir -p /lower /data /merged
+mount -t tmpfs tmpfs /lower || exit 1
+cp -pr $dirs /lower/ || exit 1
+mv -f /lower/sbin/init.real /lower/sbin/init || exit 1
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+root=/lower
+if /sbin/d847-ubi && mount -t ubifs ubi0:rootfs_data /data; then
+    mkdir -p /data/upper /data/work
+    if mount -t overlay overlay -o lowerdir=/lower,upperdir=/data/upper,workdir=/data/work /merged; then
+        mount -o move /data /merged/overlay && mount -o move /lower /merged/rom || exit 1
+        root=/merged
+    fi
+fi
+echo "D847 root: $root" >/dev/console
+umount /sys
+umount /dev
+exec switch_root "$root" /sbin/init

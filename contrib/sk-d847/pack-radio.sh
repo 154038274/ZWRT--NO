@@ -9,6 +9,12 @@ cp "$src/files/arch/arm64/boot/dts/zte/$board.dts" "$kernel/arch/arm64/boot/dts/
 if [ "${D847_IDM:-0}" = 1 ]; then
   patch -F0 "$kernel/arch/arm64/boot/dts/zte/$board.dts" < /out/idm-irq.patch
 fi
+if [ "${D847_NAND:-0}" = 1 ]; then
+  sed -i '/partition@5c00000 {/,/partition@fc00000 {/c\
+            partition@5c00000 { label = "d847-data"; reg = <0x05c00000 0x09000000>; };\
+            partition@ec00000 { label = "oem-backup"; reg = <0x0ec00000 0x01000000>; read-only; };\
+            partition@fc00000 {' "$kernel/arch/arm64/boot/dts/zte/$board.dts"
+fi
 make -C "$kernel" "zte/$board.dtb"
 mkdir -p omci
 cp -a /zwrt/package/zx279131/zx279131-omci1/src/. omci/
@@ -69,6 +75,12 @@ aarch64-linux-gnu-strip --strip-debug radio-root/lib/modules/7.3.10/*.ko
   for module in mt76 mt76-connac-lib mt7915e zx279131-pon omci1; do test -s lib/modules/7.3.10/$module.ko; done
   install -m755 /out/radio-start etc/init.d/d847-radio
   ln -sfn ../init.d/d847-radio etc/rc.d/S18d847-radio
+  if [ "${D847_NAND:-0}" = 1 ]; then
+    aarch64-linux-gnu-gcc -Wall -Werror -Os -static -s /out/d847-ubi.c -o sbin/d847-ubi
+    mv sbin/init sbin/init.real
+    ln -s /init sbin/init
+    install -m755 /out/d847-init init
+  fi
   find . -print0 | LC_ALL=C sort -z | cpio --null -o -H newc --owner=0:0 > ../radio.cpio
 )
 "$kernel/usr/gen_init_cpio" "$kernel/usr/default_cpio_list" > devices.cpio
@@ -81,6 +93,7 @@ cp "$kernel/arch/arm64/boot/dts/zte/$board.dtb" radio.dtb
 sed -e 's/#address-cells = <1>/#address-cells = <2>/' \
     -e 's/load = <0x80200000>/load = <0x0 0x80200000>/' \
     -e 's/entry = <0x80200000>/entry = <0x0 0x80200000>/' radio.its > radio64.its
+if [ "${D847_NAND:-0}" = 1 ]; then out=sk-d847-nand.itb; fi
 mkimage -f radio64.its "$out"
 test "$(fdtget -tx "$out" /images/kernel-1 load)" = "0 80200000"
 test "$(fdtget -tx "$out" /images/kernel-1 entry)" = "0 80200000"
