@@ -5,6 +5,9 @@ lang=usr/lib/lua/luci/i18n
 menu=usr/share/luci/menu.d
 mkdir -p "$dst/www" "$dst/$lang" "$dst/$menu"
 cp -R /out/luci-ui/. "$dst/"
+if [ -f "$dst/usr/share/ucode/luci/template/themes/bootstrap/header.ut" ]; then
+  patch -F0 -d "$dst" -p1 < /out/d847-luci-overlay.patch
+fi
 cp -R "$app/htdocs/." "$dst/www/"
 cp "$app/root/$menu/luci-app-zx279131-pon.json" "$dst/$menu/"
 /build/ow/staging_dir/hostpkg/bin/po2lmo "$app/po/zh_Hans/zx279131-pon.po" "$dst/$lang/zx279131-pon.zh-cn.lmo"

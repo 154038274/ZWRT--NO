@@ -1,0 +1,18 @@
+--- a/usr/share/ucode/luci/template/themes/bootstrap/header.ut
++++ b/usr/share/ucode/luci/template/themes/bootstrap/header.ut
+@@ -9,4 +9,11 @@
+ 	import { getuid, getspnam } from 'luci.core';
++	import { readfile } from 'fs';
+ 
+ 	const boardinfo = ubus.call('system', 'board');
++	const mounts = split(readfile('/proc/mounts') || '', '\n');
++	const persistent = boardinfo.board_name == 'skyworth,sk-d847' &&
++		length(filter(mounts, line => index(line, 'ubi0:rootfs_data /overlay ubifs rw,') == 0)) &&
++		length(filter(mounts, line => index(line, 'overlay / overlay rw,') == 0 &&
++			(index(line, 'upperdir=/data/upper,') >= 0 ||
++			 index(line, 'upperdir=/overlay/upper,') >= 0)));
+ 	const darkpref = (theme == 'bootstrap-dark' ? 'true' : (theme == 'bootstrap-light' ? 'false' : null));
+@@ -67 +74 @@
+-			{% if (boardinfo.rootfs_type == "initramfs"): %}
++			{% if (boardinfo.rootfs_type == "initramfs" && !persistent): %}
+
