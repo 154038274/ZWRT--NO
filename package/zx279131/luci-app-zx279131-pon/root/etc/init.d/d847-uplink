@@ -1,0 +1,7 @@
+#!/bin/sh /etc/rc.common
+START=17
+
+boot() {
+	[ -f /etc/d847-uplink.pending ] || return 0
+	/usr/libexec/d847-uplink --boot || logger -t d847-uplink "上行设置应用失败，请检查网络配置"
+}

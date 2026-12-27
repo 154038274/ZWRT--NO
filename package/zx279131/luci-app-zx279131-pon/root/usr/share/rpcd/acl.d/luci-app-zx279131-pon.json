@@ -11,6 +11,7 @@
 				"uci": [ "get", "changes" ]
 			},
 			"file": {
+				"/usr/libexec/d847-uplink status": [ "exec" ],
 				"/usr/sbin/zx279131-pon-mgr status-json": [ "exec" ],
 				"/usr/sbin/zx279131-pon-mgr events-json": [ "exec" ],
 				"/usr/sbin/zx279131-pon-mgr events": [ "exec" ],
@@ -32,6 +33,8 @@
 			"file": {
 				"/tmp/.zx279131-pon-bind.req": [ "write", "remove" ],
 				"/usr/libexec/d847-uplink pon0": [ "exec" ],
+				"/usr/libexec/d847-uplink cancel": [ "exec" ],
+				"/usr/libexec/d847-uplink bridge": [ "exec" ],
 				"/usr/libexec/d847-uplink lan1": [ "exec" ],
 				"/usr/libexec/d847-uplink lan2": [ "exec" ],
 				"/usr/libexec/d847-uplink lan3": [ "exec" ],

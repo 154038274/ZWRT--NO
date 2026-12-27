@@ -9,24 +9,28 @@
 
 var getBoard = rpc.declare({ object: 'system', method: 'board' });
 
-function uplinkCard() {
+function uplinkCard(pending) {
 	var device = uci.get('network', 'wan', 'device') || uci.get('network', 'wan', 'ifname') || '';
-	var ports = { pon0: 'PON 光口', lan1: 'LAN1', lan2: 'LAN2', lan3: 'LAN3', lan4: 'LAN4' };
+	var bridged = uci.get('network', 'lan', 'd847_mode') === 'bridge';
+	var ports = { pon0: 'PON 光口', lan1: 'LAN1', lan2: 'LAN2', lan3: 'LAN3', lan4: 'LAN4', bridge: '全桥接（PON + LAN1～LAN4）' };
 	var select = E('select', { 'class': 'cbi-input-select', 'aria-label': '上行端口' },
 		Object.keys(ports).map(function(port) {
 			return E('option', { value: port }, ports[port]);
 		}));
-	select.value = device.split('.')[0] || 'pon0';
+	select.value = ports[pending] ? pending : bridged ? 'bridge' : (device.split('.')[0] || 'pon0');
 	var button = E('button', {
 		type: 'button', 'class': 'btn cbi-button-action',
 		click: function() {
 			var port = select.value;
-			if (!port || !window.confirm('将 WAN 切换到 ' + ports[port] +
-				'？请先拔掉原上联网线，并用其他 LAN 口管理。切换会中断网络并丢弃未保存的表单内容。'))
+			var prompt = port === 'bridge'
+				? '启用全桥接？光口、四个网口及 LAN 无线网络将互通，停用 WAN 拨号、地址分配及 IPv6 通告。请先设置管理密码，仅接入可信网络，避免环路。切换后请使用 192.168.77.1 管理，必要时将电脑设为 192.168.77.2/24。'
+				: '将 WAN 切换到 ' + ports[port] + '？请拔掉原上联网线，并用其他 LAN 口管理。' +
+					(bridged ? '将恢复原路由模式的管理地址和 DHCP 设置。' : '');
+			if (!port || !window.confirm(prompt + '仅保存选择，手动重启后生效。'))
 				return;
 			select.disabled = button.disabled = true;
 			return uci.changes().then(function(changes) {
-				if (['network', 'firewall', 'pon'].some(function(pkg) {
+				if (['network', 'firewall', 'dhcp', 'pon'].some(function(pkg) {
 					return changes[pkg] && changes[pkg].length;
 				}))
 					throw new Error('请先应用或撤销待处理的配置更改');
@@ -40,11 +44,21 @@ function uplinkCard() {
 				api.notify('error', err.message);
 			});
 		}
-	}, '应用上行端口');
+	}, '保存，重启后生效');
+	var cancel = E('button', { type: 'button', 'class': 'btn', click: function() {
+		return fs.exec('/usr/libexec/d847-uplink', ['cancel']).then(function(result) {
+			if (result.code !== 0)
+				throw new Error(result.stderr || '撤销失败');
+			window.location.reload();
+		}).catch(function(err) { api.notify('error', err.message); });
+	}}, '撤销待生效设置');
 	return E('section', { 'class': 'zpon-card' }, [
-		E('h3', {}, '上行端口'),
-		E('p', {}, '当前 WAN 设备：' + (device || '未配置') + '。从光口切到网口时使用 DHCP，切回光口时恢复光口协议和 VLAN。'),
-		E('div', { 'style': 'display:flex;gap:12px;align-items:center' }, [select, button])
+		E('h3', {}, '上行端口与工作模式'),
+		E('p', {}, bridged ? '当前为全桥接模式。光口和四个网口属于同一局域网，管理地址为 192.168.77.1。'
+			: '当前为路由模式，上行设备为 ' + (device || '未配置') + '。切回光口时恢复光口协议和 VLAN。'),
+		E('p', {}, '全桥接模式由上级路由器分配地址。本机作为二层交换机使用，管理地址为 192.168.77.1。请避免多条上联形成环路。'),
+		E('p', {}, ports[pending] ? '下次重启生效：' + ports[pending] : '保存后不会立即断网。请在系统菜单中手动重启。'),
+		E('div', { 'style': 'display:flex;gap:12px;align-items:center;flex-wrap:wrap' }, ports[pending] ? [select, button, cancel] : [select, button])
 	]);
 }
 
@@ -154,7 +168,14 @@ return view.extend({
 			}),
 			uci.load('pon'),
 			uci.load('network'),
-			L.resolveDefault(getBoard(), {})
+			L.resolveDefault(getBoard(), {}).then(function(board) {
+				if (board.board_name !== 'skyworth,sk-d847')
+					return board;
+				return fs.exec('/usr/libexec/d847-uplink', ['status']).then(function(result) {
+					self.pending = (result.stdout || '').trim();
+					return board;
+				});
+			})
 		]).then(function(res) {
 			self.showUplink = res[3].board_name === 'skyworth,sk-d847';
 			if (!uci.get('pon', 'main'))
@@ -432,7 +453,7 @@ return view.extend({
 		return m.render().then(function(mapNode) {
 			return E('div', { 'class': 'zpon-root' }, [
 				self.buildFactoryStrip(self.statusData),
-				self.showUplink ? uplinkCard() : '',
+				self.showUplink ? uplinkCard(self.pending) : '',
 				E('div', { 'class': 'zpon-card' }, [mapNode])
 			]);
 		});

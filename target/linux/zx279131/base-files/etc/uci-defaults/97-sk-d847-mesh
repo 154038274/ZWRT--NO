@@ -1,0 +1,26 @@
+#!/bin/sh
+[ "$(cat /tmp/sysinfo/board_name)" = skyworth,sk-d847 ] || exit 0
+case "$(uci -q get network.lan.ipaddr)" in
+	192.168.1.1|192.168.1.1/24)
+		uci set network.lan.ipaddr=192.168.77.1/24
+		uci -q delete network.lan.netmask
+		uci commit network
+		;;
+esac
+[ -x /etc/init.d/zmesh-agent ] || exit 0
+[ -f /etc/config/zmesh ] || touch /etc/config/zmesh
+if ! uci -q get zmesh.global.role >/dev/null; then
+	uci -q batch <<'EOF'
+set zmesh.global=zmesh
+set zmesh.global.role=agent
+set zmesh.global.enabled=0
+set zmesh.global.agent_disabled=0
+set zmesh.global.user_disabled=0
+set zmesh.global.bridge=br-lan
+set zmesh.global.backend=zwrt
+set zmesh.global.network=lan
+set zmesh.global.auto_adopt_fttr=0
+commit zmesh
+EOF
+fi
+/etc/init.d/zmesh-agent enable

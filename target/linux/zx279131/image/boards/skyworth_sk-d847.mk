@@ -10,7 +10,7 @@ define Device/skyworth_sk-d847
                      kmod-usb-storage kmod-usb-storage-uas kmod-fs-vfat kmod-fs-exfat \
                      kmod-fs-ext4 kmod-nls-cp437 kmod-nls-iso8859-1 kmod-nls-utf8 \
                      block-mount usbutils pciutils ethtool iw-full tc-full \
-                     kmod-sched-flower kmod-sched-core kmod-zx279131-omci1
+                     kmod-sched-flower kmod-sched-core kmod-zx279131-omci1 zmesh-agent
   IMAGES :=
 endef
 TARGET_DEVICES += skyworth_sk-d847
