@@ -36,6 +36,20 @@ bash /out/install-luci.sh "$PWD/radio-root"
 cp -a uplink/root/. radio-root/
 ln -sfn ../init.d/d847-uplink radio-root/etc/rc.d/S17d847-uplink
 bash /out/install-d847-mesh.sh "$PWD/radio-root"
+panel=/zwrt/package/zx279131/d847-panel
+mkdir -p panel-keys radio-root/lib/modules/7.3.10 full-wpad
+cp "$panel"/src/{Makefile,d847_keys.c} panel-keys/
+make -C "$kernel" M="$PWD/panel-keys" modules
+install -m644 panel-keys/d847_keys.ko radio-root/lib/modules/7.3.10/
+cp -a "$panel/files/." radio-root/
+aarch64-linux-gnu-gcc -static -Os -Wall -Wextra -Werror -s "$panel/src/panel.c" -o radio-root/usr/sbin/d847-panel
+ln -sfn ../init.d/d847-panel radio-root/etc/rc.d/S98d847-panel
+apk=/build/ow/staging_dir/host/bin/apk
+"$apk" --keys-dir "$PWD/keys/etc/apk/keys" --repositories-file /dev/null --repository /out/radio-apks/packages.adb --arch aarch64_cortex-a53 fetch --output verified wpad-openssl
+wpad_dir=$(mktemp -d)
+"$apk" --allow-untrusted extract --destination "$wpad_dir" verified/wpad-openssl-*.apk
+install -m755 "$wpad_dir/usr/sbin/wpad" radio-root/usr/sbin/wpad
+rm -rf "$wpad_dir"
 sed -i "s/hostname='ImmortalWrt'/hostname='zwrt'/" radio-root/bin/config_generate
 grep -q "hostname='zwrt'" radio-root/bin/config_generate
 install -m755 /out/95-d847-lan1 radio-root/etc/uci-defaults/

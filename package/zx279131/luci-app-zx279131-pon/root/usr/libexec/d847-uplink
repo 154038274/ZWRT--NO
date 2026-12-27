@@ -97,6 +97,9 @@ if [ "$mode" = bridge ]; then
 	for member in $(get network.d847_saved.ports); do cfg add_list "$bridge.ports=$member"; done
 	cfg delete network.d847_saved
 	cfg delete network.lan.d847_mode
+	if [ "$(get network.d847mgmt.d847_managed)" = 1 ]; then
+		cfg delete network.d847mgmt
+	fi
 elif [ "$boot" = 0 ]; then
 	nft list chain inet fw4 input_wan >/dev/null 2>&1 || fail "请先启动 WAN 防火墙"
 fi
@@ -130,6 +133,15 @@ if [ "$port" = bridge ]; then
 	cfg set network.lan.d847_mode=bridge
 	cfg delete network.lan.ipaddr || true
 	cfg set network.lan.ipaddr=192.168.77.1/24
+	if [ -z "$(get network.d847mgmt)" ]; then
+		cfg set network.d847mgmt=interface
+		cfg set network.d847mgmt.d847_managed=1
+		cfg set network.d847mgmt.device=@lan
+		cfg set network.d847mgmt.proto=dhcp
+		cfg set network.d847mgmt.defaultroute=0
+		cfg set network.d847mgmt.peerdns=0
+		cfg set network.d847mgmt.delegate=0
+	fi
 	for key in netmask ip6assign gateway; do cfg delete "network.lan.$key" || true; done
 	cfg set dhcp.lan.ignore=1
 	for key in dhcpv4 dhcpv6 ra ndp; do cfg set "dhcp.lan.$key=disabled"; done

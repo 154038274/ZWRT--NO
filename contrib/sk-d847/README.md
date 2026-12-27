@@ -10,6 +10,16 @@
 
 新装默认管理地址为 192.168.77.1，zmesh-agent 作为从节点运行。关闭 FTTR 自动改网，避免覆盖手动选择的模式。
 
+全桥接时，d847mgmt 在 LAN 上通过 DHCP 获取辅助管理地址，禁用默认路由和上游 DNS。遇到同网段管理地址冲突时，请在主路由的租约列表查找 zwrt 并核对设备 MAC。切回路由模式会移除本机自动创建的辅助接口。配对时在主控开启 Mesh 配对窗口，确认从节点已应用配置后关闭窗口。
+
+## 面板与无线
+
+SK-D847 的 WPS、无线开关、灯光、Reset 分别接 GPIO4.9、GPIO4.6、GPIO0.1、GPIO0.0，低电平有效。d847_keys 只读取输入，避免切换复用导致电平异常。面板进程对按键消抖，忽略启动时已经按住的键。短按 WPS 触发按钮配对，无线键切换双频，灯光键切换面板。Reset 按住 8 至 30 秒后松开会恢复出厂并重启，短按无动作。恢复出厂会清除 overlay 中的在线更新。
+
+全桥接时 S99zx279131-smp 将 mt7915e 中断分配到 CPU1，以太网留在 CPU0。用 /proc/interrupts 核对两组中断增量。无线封装、解封装和 PP 流表是分开的卸载环节，不能从吞吐率推断 PP 命中。wifi-check 下的只读诊断模块可用匹配的内核树编译，加载后用 dmesg 查看两路 AP 的 encap 和 decap 标志，检查后卸载。
+
+定制打包目录需提供已签名的 /out/radio-apks/packages.adb 和索引对应的 wpad-openssl 软件包，keys/etc/apk/keys 中需有发行版公钥。使用与无线脚本匹配的完整版 wpad 以支持 WPS。
+
 ## 内存构建
 
 在已有的 Linux 7.3.10 ARM64 交叉构建目录执行 `D847_IDM=1 D847_DUALSTACK=1 bash /out/build-hwnat.sh`。把本目录挂载为可写的 /out，仓库挂载为 /zwrt。需要已配置的 linux-7.3.10、radio-base、overlay、uplink/root、mt76 固件、wireless-regdb、zte-wlan-caldata 以及 /build/ow/staging_dir/hostpkg/bin/po2lmo。仓库没有附带本机二进制构建目录。构建前确保无线配置和管理密码由部署者独立设置。
