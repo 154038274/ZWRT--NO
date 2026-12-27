@@ -23,7 +23,11 @@ case "$port" in
 esac
 case "$port" in bridge|pon0|lan[1-4]) ;; *) fail "无效上行口" ;; esac
 [ "$(cat /tmp/sysinfo/board_name)" = skyworth,sk-d847 ] || fail "仅支持 SK-D847"
-[ "$port" = bridge ] || [ -d "/sys/class/net/$port" ] || fail "上行口不存在"
+port_available() {
+	# S19zx279131-pon registers pon0 after this S17 hook, before S20network.
+	[ -d "/sys/class/net/$1" ] || { [ "$boot" = 1 ] && [ "$1" = pon0 ]; }
+}
+[ "$port" = bridge ] || port_available "$port" || fail "上行口不存在"
 [ -x /sbin/fw4 ] || fail "未安装防火墙"
 lock=/tmp/zte-switch-uplink.lock
 mkdir "$lock" || fail "上行切换正在进行"
@@ -110,7 +114,7 @@ if [ "$port" = bridge ]; then
 		cfg set "network.d847_saved.$name=$value"
 	done
 	for member in pon0 lan1 lan2 lan3 lan4; do
-		[ -d "/sys/class/net/$member" ] || fail "未找到 $member"
+		port_available "$member" || fail "未找到 $member"
 		case " $(get "$bridge.ports") " in
 			*" $member "*) ;;
 			*) cfg add_list "$bridge.ports=$member" ;;
